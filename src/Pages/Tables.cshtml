@@ -1,0 +1,28 @@
+@page
+@model NetstorkWeb.Pages.TablesModel
+@{ ViewData["Title"] = "Tabele"; }
+<h1>Tabele bazy</h1>
+@if (Model.Error != null)
+{
+  <div class="err"><b>Nie można połączyć z bazą:</b> @Model.Error</div>
+}
+<form method="get" class="bar">
+  <input name="f" value="@Model.Filter" placeholder="Filtruj po nazwie tabeli…" />
+  <label><input type="checkbox" name="hideEmpty" value="true" @(Model.HideEmpty ? "checked" : "") /> ukryj puste</label>
+  <input type="hidden" name="hideEmpty" value="false" />
+  <button>Pokaż</button>
+  <span class="muted">@Model.Tables.Count tabel</span>
+</form>
+<table class="grid">
+  <thead><tr><th>Schemat</th><th>Tabela</th><th class="num">Wierszy (ok.)</th></tr></thead>
+  <tbody>
+  @foreach (var t in Model.Tables)
+  {
+    <tr>
+      <td class="muted">@t.Schema</td>
+      <td><a asp-page="/Table" asp-route-s="@t.Schema" asp-route-t="@t.Name">@t.Name</a></td>
+      <td class="num">@(t.Rows?.ToString("N0") ?? "–")</td>
+    </tr>
+  }
+  </tbody>
+</table>

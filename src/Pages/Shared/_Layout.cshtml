@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>@ViewData["Title"] – Netstork</title>
+  <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+  @await RenderSectionAsync("Head", required: false)
+</head>
+<body class="@ViewData["BodyClass"]">
+  <header>
+    <nav><a class="brand" href="/">Netstork · podgląd</a>
+      @if (User.Identity?.IsAuthenticated == true) { <a href="/">Mapa</a> <a href="/Tables">Tabele</a> }
+    </nav>
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+      <span class="who">@User.Identity.Name · <a href="/Login?handler=Logout">wyloguj</a></span>
+    }
+  </header>
+  <main>@RenderBody()</main>
+  @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

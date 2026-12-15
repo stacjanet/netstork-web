@@ -1,0 +1,8 @@
+bin/
+obj/
+keys/
+publish/
+*.user
+.vs/
+appsettings.Development.json
+/etc/

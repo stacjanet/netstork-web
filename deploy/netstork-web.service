@@ -1,0 +1,16 @@
+[Unit]
+Description=Netstork - podglad sieci przez WWW
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/netstork-web
+ExecStart=/opt/netstork-web/NetstorkWeb
+Restart=always
+RestartSec=5
+User=netstorkweb
+StateDirectory=netstork-web
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_PRINT_TELEMETRY_MESSAGE=false
+
+[Install]
+WantedBy=multi-user.target

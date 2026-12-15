@@ -1,0 +1,54 @@
+@page
+@model NetstorkWeb.Pages.TableModel
+@{ ViewData["Title"] = Model.Name; }
+<p><a asp-page="/Tables">← Tabele</a></p>
+<h1>@Model.Schema.@Model.Name</h1>
+@if (Model.Error != null) { <div class="err">@Model.Error</div> }
+
+<details>
+  <summary>Kolumny (@Model.Columns.Count)</summary>
+  <table class="grid small">
+    <tr><th>Kolumna</th><th>Typ</th><th>NULL</th></tr>
+    @foreach (var c in Model.Columns) { <tr><td>@c.Name</td><td>@c.Type</td><td>@(c.Nullable ? "tak" : "")</td></tr> }
+  </table>
+</details>
+
+<form method="get" class="bar">
+  <input type="hidden" name="s" value="@Model.Schema" />
+  <input type="hidden" name="t" value="@Model.Name" />
+  <input name="q" value="@Model.Search" placeholder="Szukaj we wszystkich kolumnach…" />
+  <button>Szukaj</button>
+  @if (Model.Data != null) { <span class="muted">@Model.Data.Total.ToString("N0") wierszy</span> }
+</form>
+
+@if (Model.Data != null)
+{
+  <div class="scroll">
+  <table class="grid">
+    <thead><tr>
+    @foreach (var c in Model.Data.Columns)
+    {
+      var active = c == Model.Sort;
+      <th><a asp-page="/Table" asp-all-route-data="@ToDict(Model.Route(sort: c, desc: active && !Model.Desc))">@c@(active ? (Model.Desc ? " ▼" : " ▲") : "")</a></th>
+    }
+    </tr></thead>
+    <tbody>
+    @foreach (var r in Model.Data.Rows)
+    {
+      <tr>@foreach (var v in r) { <td>@NetstorkWeb.Pages.TableModel.Show(v)</td> }</tr>
+    }
+    </tbody>
+  </table>
+  </div>
+  <div class="pager">
+    @if (Model.PageNo > 1) { <a asp-page="/Table" asp-all-route-data="@ToDict(Model.Route(page: Model.PageNo - 1))">← Poprzednia</a> }
+    <span>Strona @Model.PageNo z @Model.Pages</span>
+    @if (Model.PageNo < Model.Pages) { <a asp-page="/Table" asp-all-route-data="@ToDict(Model.Route(page: Model.PageNo + 1))">Następna →</a> }
+  </div>
+}
+
+@functions {
+  static Dictionary<string, string> ToDict(object o) =>
+    o.GetType().GetProperties().Where(p => p.GetValue(o) != null)
+     .ToDictionary(p => p.Name, p => p.GetValue(o)!.ToString()!);
+}

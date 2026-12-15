@@ -1,0 +1,26 @@
+@page
+@{ ViewData["Title"] = "Mapa"; ViewData["BodyClass"] = "mapmode"; }
+@section Head {
+  <link rel="stylesheet" href="~/lib/leaflet/leaflet.css" />
+  <link rel="stylesheet" href="~/css/map.css" asp-append-version="true" />
+}
+<div id="app">
+  <aside id="side">
+    <div class="search">
+      <input id="q" placeholder="Szukaj: etykieta kabla, studni, mufy…" autocomplete="off" />
+      <div id="results"></div>
+    </div>
+    <div id="card" hidden></div>
+    <details id="layersBox" open>
+      <summary>Warstwy</summary>
+      <div id="layers"></div>
+    </details>
+    <div id="status" class="muted"></div>
+  </aside>
+  <div id="map"></div>
+</div>
+@section Scripts {
+  <script src="~/lib/leaflet/leaflet.js"></script>
+  <script src="~/js/splice.js" asp-append-version="true"></script>
+  <script src="~/js/map.js" asp-append-version="true"></script>
+}
