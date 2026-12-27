@@ -97,9 +97,12 @@ header nav { display:flex; gap:16px; align-items:center; } header nav a:not(.bra
   .sp-head label { min-height:36px; display:flex; align-items:center; gap:6px; }
   .sp-head button { min-height:40px; }
   .sp-head #spPrint { display:none; }
-  .sp-body { padding:8px; }
+  .sp-body { padding:8px; touch-action:pan-x pan-y; }
   .sp-list .grid { width:100%; } .sp-list .grid td { white-space:normal; padding:8px 6px; }
   .sp-tip { padding:12px; border-top:1px solid var(--line); background:#1d2330; color:#fff; font-size:15px; }
-  .fb { font-size:15px; } .fb.port { font-size:13px; }
+  .fb { font-size:15px; }
+  .split { fill:#fff; stroke:var(--acc); stroke-linejoin:round; } .ports { fill:#fff; stroke:#8b95a3; } .far { font:12px system-ui, sans-serif; fill:var(--muted); }
+  .tag { fill:#fff; stroke:var(--acc); } .tag-t { font:600 12px system-ui, sans-serif; fill:var(--acc); }
+  .lnk.on .tag { fill:var(--acc); } .lnk.on .tag-t { fill:#fff; }
   .lnk.on .ln { stroke-width:5; opacity:1; }
 }

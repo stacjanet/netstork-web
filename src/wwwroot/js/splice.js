@@ -4,8 +4,8 @@ window.SpliceView = (() => {
   const GAP = 18;
   // ROW – wysokość wiersza, BW i MW – szerokość kabla i bloku w środku, EDGE – margines, PAD – odstęp opisu od brzegu.
   const WIDE = { ROW: 16, BW: 250, MW: 170, HEAD: 40, EDGE: 10, PAD: 10, min: 900, minMid: 1100 };
-  // Na telefonie bez nazw kolorów: miejsce idzie na większe numery i kółka, a mufa ze splitterem mieści się na szerokość.
-  const NARROW = { ROW: 21, BW: 106, MW: 86, EDGE: 1, PAD: 8, min: 336, minMid: 336 };
+  // Na telefonie bez nazw kolorów: miejsce idzie na większe numery i kółka. Splittery są osobno, nad kablami.
+  const NARROW = { ROW: 21, BW: 106, EDGE: 1, PAD: 8, min: 336, minMid: 336 };
   const phone = matchMedia('(max-width: 800px), (pointer: coarse) and (max-height: 500px)');
 
   // Tekst w SVG sam się nie zawija: najwyżej max linii po n znaków, łamane na spacjach.
@@ -46,6 +46,44 @@ window.SpliceView = (() => {
     return s;
   }
 
+  // Szczypanie skaluje sam schemat, więc przyciski zostają na miejscu, a oddalenie pokazuje całą mufę naraz.
+  let scale = 1;
+  function applyScale(svg) {
+    const { width, height } = svg.viewBox.baseVal;
+    svg.setAttribute('width', width * scale);
+    svg.setAttribute('height', height * scale);
+  }
+  function enablePinch(body) {
+    let start = null, frame = 0;
+    const center = t => ({
+      x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2,
+      d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY),
+    });
+    body.addEventListener('touchstart', e => {
+      const svg = body.querySelector('.sp-svg svg');
+      if (e.touches.length !== 2 || !svg) return;
+      const c = center(e.touches), box = svg.getBoundingClientRect();
+      start = { svg, d: c.d, scale, x: (c.x - box.left) / scale, y: (c.y - box.top) / scale };
+    }, { passive: true });
+    body.addEventListener('touchmove', e => {
+      if (!start || e.touches.length !== 2) return;
+      e.preventDefault();
+      const c = center(e.touches), s = start;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const whole = Math.min(1, body.clientWidth / s.svg.viewBox.baseVal.width, body.clientHeight / s.svg.viewBox.baseVal.height);
+        scale = Math.min(4, Math.max(whole * .9, s.scale * c.d / s.d));
+        applyScale(s.svg);
+        // Miejsce między palcami zostaje między palcami.
+        const box = s.svg.getBoundingClientRect();
+        body.scrollLeft += box.left + s.x * scale - c.x;
+        body.scrollTop += box.top + s.y * scale - c.y;
+      });
+    }, { passive: false });
+    body.addEventListener('touchend', e => { if (e.touches.length < 2) start = null; });
+    body.addEventListener('touchcancel', () => { start = null; });
+  }
+
   function open(id, onCable) {
     let ov = document.getElementById('spliceOverlay');
     if (!ov) {
@@ -57,6 +95,7 @@ window.SpliceView = (() => {
         <button id="spList">Lista</button><button id="spPrint">Drukuj</button><button id="spClose">Zamknij</button></div>
         <div class="sp-body"><div class="sp-svg"></div><div class="sp-list" hidden></div></div><div class="sp-tip" hidden></div></div>`;
       document.body.appendChild(ov);
+      enablePinch(ov.querySelector('.sp-body'));
       ov.querySelector('#spClose').onclick = () => ov.hidden = true;
       ov.querySelector('#spPrint').onclick = () => window.print();
       ov.addEventListener('click', e => { if (e.target === ov) ov.hidden = true; });
@@ -67,6 +106,7 @@ window.SpliceView = (() => {
       };
     }
     ov.hidden = false;
+    scale = 1;
     ov.querySelector('h2').textContent = 'Wczytywanie…';
     ov.querySelector('.sp-svg').innerHTML = '';
     ov.querySelector('.sp-tip').hidden = true;
@@ -77,6 +117,80 @@ window.SpliceView = (() => {
       ov.querySelector('#spPass').onchange = redraw;
       redraw();
     }).catch(e => { ov.querySelector('h2').textContent = 'Błąd: ' + e; });
+  }
+
+  // Telefon: każdy splitter (albo WDM) jako osobna karta zamiast linii przez cały schemat. Znak jak w NetStorku: trójkąt od wejścia
+  // do rzędu wyjść, przy każdym porcie włókno i kabel.
+  // Przy włóknie w kablu zostaje znacznik, np. „S1·4”: splitter 1, wyjście 4.
+  function splitters(d, blocks, links, { W, ROW, BW, onlyUsed, fiber, top }) {
+    const IN = 78, TIP = 94, BOX = 140, BOXW = 26, OUT = 184; // koniec wejścia, czubek trójkąta, porty, początek wyjść
+    const code = Object.fromEntries(blocks.map((b, i) => [b.key, 'S' + (i + 1)]));
+    const block = k => d.blocks.find(b => b.key === k);
+    const port = e => block(e.key)?.fibers.find(f => f.n === e.n) || { n: e.n };
+    const isIn = f => /^in/i.test(f.name || '');
+    const tag = e => { const f = port(e); return code[e.key] + (isIn(f) ? ' we' : '·' + (/^\d+$/.test(f.name || '') ? f.name : f.n + 1)); };
+    const badge = (x, y, text, anchor) => {
+      const w = text.length * 7 + 10;
+      const left = anchor === 'end' ? x - w : x;
+      return `<rect x="${left}" y="${y - 9}" width="${w}" height="18" rx="9" class="tag"/><text x="${left + w / 2}" y="${y + 4}" text-anchor="middle" class="tag-t">${esc(text)}</text>`;
+    };
+    const rows = {}; // wiersze portów: klucz portu -> y kolejnych połączeń
+    let bg = '', svg = '', y = top; // tło idzie pod linie, opisy nad linie
+
+    for (const b of blocks) {
+      const mine = links.flatMap(l => [[l.a, l.b, l], [l.b, l.a, l]]).filter(([e]) => e.key === b.key);
+      const list = b.fibers.flatMap(f => {
+        const ends = mine.filter(([e]) => e.n === f.n);
+        return ends.length ? ends.map(([e, o, l]) => ({ f, o, l })) : onlyUsed ? [] : [{ f }];
+      });
+      const ins = list.filter(p => isIn(p.f)), outs = list.filter(p => !isIn(p.f));
+      const label = wrap(b.label, Math.floor((W - 60) / 7.3), 2);
+      const y0 = y + 24 + label.length * 16 + 6;
+      const bodyH = Math.max(outs.length * ROW, ins.length * ROW * 2, ROW * 2);
+      const h = y0 - y + bodyH + 10;
+      bg += `<rect x="1" y="${y}" width="${W - 2}" height="${h}" rx="6" class="blk-bg"/>`;
+      svg += `<g class="blk">${badge(9, y + 18, code[b.key])}
+        ${label.map((t, i) => `<text x="42" y="${y + 23 + i * 16}" class="blk-t" data-key="${esc(b.key)}">${esc(t)}</text>`).join('')}
+        <text x="42" y="${y + 22 + label.length * 16}" class="blk-i">${esc(b.info)}</text>`;
+      const inY = i => y0 + bodyH * (i + .5) / ins.length, outY = i => y0 + bodyH / 2 + ROW * (i + .5 - outs.length / 2), mid = y0 + bodyH / 2;
+      const [t1, t2] = ins.length > 1 ? [inY(0) - 6, inY(ins.length - 1) + 6] : [mid, mid];
+      bg += `<path d="M${TIP},${t1} L${BOX},${y0} V${y0 + bodyH} L${TIP},${t2} Z" class="split"/>`;
+      svg += `<text x="${BOX - 5}" y="${mid + 4}" text-anchor="end" class="blk-i">x${b.fibers.filter(f => !isIn(f)).length}</text>`;
+      const place = (p, my, input) => {
+        if (!input) svg += `<rect x="${BOX}" y="${my - 8.5}" width="${BOXW}" height="17" class="ports"/><text x="${BOX + BOXW / 2}" y="${my + 5}" text-anchor="middle" class="fb${p.o ? '' : ' unused'}">${esc(/^\d+$/.test(p.f.name || '') ? p.f.name : p.f.name || p.f.n + 1)}</text>`;
+        if (!p.o) return;
+        (rows[b.key + '#' + p.f.n] ??= new Map()).set(p.l, { y: my, input });
+        const o = block(p.o.key), name = max => esc(o ? wrap(o.label, max, 1)[0] : '');
+        if (code[p.o.key]) { svg += badge(input ? IN : OUT, my, tag(p.o), input ? 'end' : 'start'); return; }
+        const f = port(p.o);
+        svg += fiber(o || {}, f, input ? 'L' : 'R', input ? IN - BW : OUT, my - ROW / 2, true);
+        svg += input ? `<text x="${IN - 2}" y="${my + 22}" text-anchor="end" class="far">${name(12)}</text>`
+          : `<text x="${OUT + 66}" y="${my + 4}" class="far">${name(Math.floor((W - OUT - 74) / 6.8))}</text>`;
+      };
+      outs.forEach((p, i) => place(p, outY(i), false));
+      ins.forEach((p, i) => place(p, inY(i), true));
+      svg += '</g>';
+      y += h + 18;
+    }
+
+    return {
+      bg, svg, bottom: y,
+      has: l => l.a.key in code || l.b.key in code,
+      // Obie strony połączenia w jednej grupie, więc stuknięcie podświetla wyjście splittera i włókno w kablu.
+      link(l, pos) {
+        const col = [l.a, l.b].map(e => port(e).color).find(Boolean);
+        let s = '';
+        const line = (x1, x2, y) => `<path d="M${x1},${y} H${x2}" class="hit"/><path d="M${x1},${y} H${x2}" stroke="${colorOf(d, col)}" class="ln"/>`;
+        for (const [e, o] of [[l.a, l.b], [l.b, l.a]]) {
+          const r = rows[e.key + '#' + e.n]?.get(l);
+          if (r) s += r.input ? line(IN, TIP, r.y) : line(BOX + BOXW, OUT, r.y);
+          const p = pos[e.key + '#' + e.n];
+          if (p && o.key in code) s += line(p.x, p.x + (p.side === 'L' ? 14 : -14), p.y) + badge(p.x + (p.side === 'L' ? 14 : -14), p.y, tag(o), p.side === 'L' ? 'start' : 'end');
+        }
+        const text = e => fiberText(d, block(e.key), e.n);
+        return `<g class="lnk ${l.kind === 'przelot' ? 'pass' : ''}">${s}<title>${esc(`${text(l.a)} → ${text(l.b)} · ${l.kind}`)}</title></g>`;
+      },
+    };
   }
 
   function render(ov, d, onCable, opts) {
@@ -130,8 +244,10 @@ window.SpliceView = (() => {
     };
     // Pierwszy kabel z lewej i z prawej zaczynają włókna na tej samej wysokości, żeby przeloty były proste.
     const firstHead = Math.max(0, ...[cols.L[0], cols.R[0]].filter(Boolean).map(b => head(b, 0, 0, BW).h));
-    for (const side of ['L', 'M', 'R']) {
-      let y = side === 'M' ? 60 : 10;
+    const cards = narrow ? splitters(d, cols.M, links, { W, ROW, BW, onlyUsed, fiber, top: 10 }) : null;
+    if (cards) svg += cards.svg;
+    for (const side of narrow ? ['L', 'R'] : ['L', 'M', 'R']) {
+      let y = cards ? cards.bottom : side === 'M' ? 60 : 10;
       const x = side === 'L' ? EDGE : side === 'R' ? W - BW - EDGE : (W - MW) / 2;
       const bw = side === 'M' ? MW : BW;
       for (const b of cols[side]) {
@@ -148,7 +264,7 @@ window.SpliceView = (() => {
           const fx = side === 'L' ? x + bw : x;               // punkt zaczepienia linii
           pos[b.key + '#' + f.n] = { x: fx, y: ry + ROW / 2, side, x2: x + bw };
           if (side === 'M') {
-            svg += `<text x="${x + bw / 2}" y="${ry + ROW / 2 + 4}" text-anchor="middle" class="fb port${isUsed ? '' : ' unused'}">${esc(portLabel(f))}</text>`;
+            svg += `<text x="${x + bw / 2}" y="${ry + ROW / 2 + 4}" text-anchor="middle" class="fb${isUsed ? '' : ' unused'}">${esc(portLabel(f))}</text>`;
             ry += ROW; continue;
           }
           if (f.tubeColor && f.tube !== lastTube && lastTube !== null) svg += `<line x1="${x + 4}" x2="${x + bw - 4}" y1="${ry}" y2="${ry}" class="tube-sep"/>`;
@@ -162,8 +278,9 @@ window.SpliceView = (() => {
     }
 
     // linie połączeń
-    let lines = '';
+    let lines = cards ? cards.bg : '';
     for (const l of links) {
+      if (cards?.has(l)) { lines += cards.link(l, pos); continue; }
       let a = pos[l.a.key + '#' + l.a.n], b = pos[l.b.key + '#' + l.b.n];
       if (!a || !b) continue;
       // blok środkowy (splitter): podłącz z tej strony, z której jest drugi koniec
@@ -192,9 +309,10 @@ window.SpliceView = (() => {
       return;
     }
     const box = ov.querySelector('.sp-svg');
-    box.innerHTML = `<svg width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">${lines}${svg}</svg>
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${lines}${svg}</svg>
       ${d.warnings.length ? '<div class="err">' + d.warnings.map(esc).join('<br>') + '</div>' : ''}
       ${d.links.length ? '' : '<p class="muted">Brak połączeń zapisanych w tej mufie.</p>'}`;
+    applyScale(box.querySelector('svg'));
     box.querySelectorAll('.blk-t').forEach(t => t.onclick = () => {
       const [table, id] = t.dataset.key.split(':');
       ov.hidden = true; onCable && onCable(table, +id);
