@@ -14,7 +14,8 @@ Aplikacja ASP.NET Core 8, baza tylko do odczytu, dostęp po zalogowaniu (login/h
 - **Schemat spawów**: na karcie mufy przycisk „Schemat spawów” pokazuje kable wchodzące i wychodzące
   z kolorami tub i włókien oraz linie połączeń (ciągła z kropką = spaw, przerywana = przelot).
   Jest też lista tekstowa i drukowanie. Włókna numerowane od 1.
-- **Telefon**: „Gdzie jestem” na mapie oraz oglądanie i dodawanie zdjęć obiektu.
+- **Telefon**: „Gdzie jestem” na mapie.
+- **Zdjęcia**: oglądanie i dodawanie zdjęć obiektu, na telefonie także prosto z aparatu.
 - **Tabele**: surowy podgląd każdej tabeli bazy (stronicowanie, sortowanie, szukanie).
 
 Paczka jest „self-contained”: na Debianie nie trzeba instalować .NET.
@@ -106,7 +107,7 @@ Jeśli na serwerze działa firewall, otwórz 80 i 443 dla sieci VPN.
 
 ## 6. Zdjęcia obiektów (opcjonalnie)
 
-Na telefonie karta obiektu pokazuje zdjęcia z katalogu dokumentów NetStork
+Karta obiektu pokazuje zdjęcia z katalogu dokumentów NetStork
 (`OnlineConfig/Documents/{Tabela}_{id}_docs`) i pozwala dodać nowe. Niczego nie zmienia ani nie usuwa,
 a program na PC widzi te same pliki. Katalog wskazuje ustawienie `Documents:Path`; puste = bez zdjęć.
 

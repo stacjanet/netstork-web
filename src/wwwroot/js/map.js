@@ -201,7 +201,7 @@
         h += '</div>';
       }
       card.innerHTML = h;
-      if (touch) showPhotos($('#photos'), t, id);
+      showPhotos($('#photos'), t, id);
       card.querySelector('.grip').onclick = () => card.classList.toggle('tall');
       $('#showBtn').onclick = () => { card.classList.remove('tall'); showGeometry(t, id, true); };
       if ($('#spliceMini')) SpliceView.embed($('#spliceMini'), id, (tt, ii) => openCard(tt, ii, true));
@@ -213,7 +213,7 @@
   }
   const objLink = (t, id, label) => `<a class="obj" data-t="${esc(t)}" data-id="${id}" title="${esc(t)} #${id}">${esc(label || ('#' + id))}</a>`;
 
-  // --- zdjęcia (tylko na dotyku, na PC otwiera je NetStork) ---
+  // --- zdjęcia ---
   async function showPhotos(box, t, id, message = '') {
     const key = `t=${encodeURIComponent(t)}&id=${id}`;
     let list;
@@ -223,9 +223,9 @@
     const src = name => `/api/photo?${key}&name=${encodeURIComponent(name)}`;
     box.innerHTML = `<h3>Zdjęcia <span class="muted">(${list.photos.length})</span></h3>
       <div class="photos">${list.photos.map(n => `<button class="photo"><img loading="lazy" alt="${esc(n)}" src="${esc(src(n))}"/></button>`).join('')}</div>
-      ${list.other.length ? `<div class="muted">Inne pliki (tylko na PC): ${list.other.map(esc).join(', ')}</div>` : ''}
-      <div class="photo-add"><label class="btn">Zrób zdjęcie<input type="file" accept="image/*" capture="environment"/></label>
-        <label class="btn">Dodaj z galerii<input type="file" accept="image/*" multiple/></label></div><div class="photo-msg" role="status">${message}</div>`;
+      ${list.other.length ? `<div class="muted">Inne pliki (otworzysz je w programie NetStork): ${list.other.map(esc).join(', ')}</div>` : ''}
+      <div class="photo-add">${touch ? '<label class="btn">Zrób zdjęcie<input type="file" accept="image/*" capture="environment"/></label>' : ''}
+        <label class="btn">${touch ? 'Dodaj z galerii' : 'Dodaj zdjęcia'}<input type="file" accept="image/*" multiple/></label></div><div class="photo-msg" role="status">${message}</div>`;
     box.querySelectorAll('.photo').forEach((b, i) => b.onclick = () => viewPhoto(src(list.photos[i]), list.photos[i]));
     box.querySelectorAll('input').forEach(input => input.onchange = async () => {
       const files = [...input.files], msg = box.querySelector('.photo-msg');
@@ -256,7 +256,10 @@
     const c = document.createElement('canvas');
     c.width = Math.round(img.width * k);
     c.height = Math.round(img.height * k);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; // przezroczyste tło zrzutu ekranu w JPEG byłoby czarne
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
     img.close();
     return new Promise((ok, fail) => c.toBlob(b => b ? ok(b) : fail(new Error('Nie udało się przygotować zdjęcia.')), 'image/jpeg', .85));
   }
@@ -278,7 +281,10 @@
     };
     img.onerror = () => ov.querySelector('.photo-map').innerHTML = '<div class="err">Nie udało się wczytać zdjęcia.</div>';
     img.src = src;
-    ov.querySelector('button').onclick = () => { view?.remove(); ov.remove(); };
+    const close = () => { view?.remove(); ov.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    ov.querySelector('button').onclick = close;
   }
 
   // Część mapy zasłonięta na telefonie przez wyszukiwarkę i kartę obiektu.
