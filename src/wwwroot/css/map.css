@@ -67,8 +67,12 @@ header nav { display:flex; gap:16px; align-items:center; } header nav a:not(.bra
 
   #layersBox { top:60px; left:8px; margin:0; }
   #layersBox summary { padding:0 14px; line-height:44px; }
-  #layers { max-height:45vh; overflow:auto; padding:0 14px 8px; }
-  #layers label { min-height:40px; gap:10px; font-size:15px; }
+  /* Android nie pokazuje paska przewijania, więc o dalszych warstwach mówi cień na dole. */
+  #layers { display:flex; flex-direction:column; max-height:calc(100vh - 180px); max-height:calc(100dvh - 180px); overflow:auto; padding:0 14px 8px;
+    background:linear-gradient(#fff 30%, transparent) top / 100% 40px no-repeat local, linear-gradient(transparent, #fff 70%) bottom / 100% 40px no-repeat local,
+      linear-gradient(rgba(0,0,0,.18), transparent) top / 100% 12px no-repeat, linear-gradient(transparent, rgba(0,0,0,.18)) bottom / 100% 12px no-repeat, #fff; }
+  #layers .extra { order:1; } /* najpierw warstwy, które są włączone od początku */
+  #layers label { flex:none; min-height:40px; gap:10px; font-size:15px; }
   #layers input { width:20px; height:20px; }
   #status:not(:empty) { left:50%; bottom:24px; transform:translateX(-50%); width:max-content; max-width:90%; margin:0; padding:6px 12px; }
   #map .leaflet-control-zoom { display:none; } /* są dwa palce */
@@ -97,8 +101,12 @@ header nav { display:flex; gap:16px; align-items:center; } header nav a:not(.bra
   .sp-head label { min-height:36px; display:flex; align-items:center; gap:6px; }
   .sp-head button { min-height:40px; }
   .sp-head #spPrint { display:none; }
-  .sp-body { padding:8px; }
+  .sp-body { padding:8px; touch-action:pan-x pan-y; }
   .sp-list .grid { width:100%; } .sp-list .grid td { white-space:normal; padding:8px 6px; }
   .sp-tip { padding:12px; border-top:1px solid var(--line); background:#1d2330; color:#fff; font-size:15px; }
+  .fb { font-size:15px; }
+  .split { fill:#fff; stroke:var(--acc); stroke-linejoin:round; } .ports { fill:#fff; stroke:#8b95a3; } .far { font:12px system-ui, sans-serif; fill:var(--muted); }
+  .tag { fill:#fff; stroke:var(--acc); } .tag-t { font:600 12px system-ui, sans-serif; fill:var(--acc); }
+  .lnk.on .tag { fill:var(--acc); } .lnk.on .tag-t { fill:#fff; }
   .lnk.on .ln { stroke-width:5; opacity:1; }
 }
