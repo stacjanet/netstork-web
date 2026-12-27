@@ -1,7 +1,21 @@
 // Schemat spawów mufy (dane z /api/splice?id=)
 window.SpliceView = (() => {
   const esc = s => (s ?? '').toString().replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const ROW = 16, HEAD = 40, GAP = 18, BW = 250, MW = 170;
+  const ROW = 16, GAP = 18;
+  // Wymiary bloków kabli (BW) i bloków w środku (MW), margines (EDGE), odsunięcie opisu włókna (TX). Na telefonie oba kable muszą się zmieścić obok siebie.
+  const WIDE = { BW: 250, MW: 170, HEAD: 40, EDGE: 10, TX: 46, min: 900, minMid: 1100 };
+  const NARROW = { BW: 150, MW: 104, HEAD: 68, EDGE: 2, TX: 32, min: 340, minMid: 500 };
+  const phone = matchMedia('(max-width: 800px), (pointer: coarse) and (max-height: 500px)');
+
+  // Tekst w SVG sam się nie zawija: najwyżej dwie linie po n znaków.
+  function wrap(s, n) {
+    s = (s ?? '').toString();
+    if (s.length <= n) return [s];
+    let cut = s.lastIndexOf(' ', n);
+    if (cut < n / 2) cut = n;
+    const rest = s.slice(cut).trim();
+    return [s.slice(0, cut), rest.length > n ? rest.slice(0, n - 1) + '…' : rest];
+  }
 
   function colorOf(d, name) {
     const c = name && d.colors[name];
@@ -31,7 +45,7 @@ window.SpliceView = (() => {
         <label class="muted"><input type="checkbox" id="spOnlyUsed" checked> tylko podłączone włókna</label>
         <label class="muted"><input type="checkbox" id="spPass" checked> pokaż przeloty</label>
         <button id="spList">Lista</button><button id="spPrint">Drukuj</button><button id="spClose">Zamknij</button></div>
-        <div class="sp-body"><div class="sp-svg"></div><div class="sp-list" hidden></div></div></div>`;
+        <div class="sp-body"><div class="sp-svg"></div><div class="sp-list" hidden></div></div><div class="sp-tip" hidden></div></div>`;
       document.body.appendChild(ov);
       ov.querySelector('#spClose').onclick = () => ov.hidden = true;
       ov.querySelector('#spPrint').onclick = () => window.print();
@@ -45,6 +59,7 @@ window.SpliceView = (() => {
     ov.hidden = false;
     ov.querySelector('h2').textContent = 'Wczytywanie…';
     ov.querySelector('.sp-svg').innerHTML = '';
+    ov.querySelector('.sp-tip').hidden = true;
     fetch('/api/splice?id=' + id).then(r => r.ok ? r.json() : Promise.reject(r.statusText)).then(d => {
       ov.querySelector('h2').textContent = 'Spawy: ' + d.label;
       const redraw = () => render(ov, d, onCable);
@@ -57,6 +72,8 @@ window.SpliceView = (() => {
   function render(ov, d, onCable, opts) {
     const onlyUsed = opts ? opts.onlyUsed : ov.querySelector('#spOnlyUsed').checked;
     const showPass = opts ? opts.showPass : ov.querySelector('#spPass').checked;
+    const narrow = phone.matches;
+    const { BW, MW, HEAD, EDGE, TX, min, minMid } = narrow ? NARROW : WIDE;
     const links = d.links.filter(l => showPass || l.kind !== 'przelot');
     const used = new Set();
     links.forEach(l => { used.add(l.a.key + '#' + l.a.n); used.add(l.b.key + '#' + l.b.n); });
@@ -65,18 +82,26 @@ window.SpliceView = (() => {
     const pos = {};
     const cols = { L: [], M: [], R: [] };
     d.blocks.forEach(b => cols[b.side in cols ? b.side : 'R'].push(b));
-    const W = opts ? (cols.M.length ? 1100 : 900) : Math.max(cols.M.length ? 1100 : 900, ov.querySelector('.sp-body').clientWidth - 30);
+    const minW = cols.M.length ? minMid : min;
+    const W = opts ? minW : Math.max(minW, ov.querySelector('.sp-body').clientWidth - (narrow ? 16 : 30));
     let H = 0, svg = '';
+    const head = (b, x, y, bw) => {
+      const info = b.info + (b.kind === 'cable' ? (b.side === 'L' ? ' · kończy się tu' : ' · zaczyna się tu') : '');
+      const text = (s, dy, cls, key) => `<text x="${x}" y="${y + dy}" class="${cls}"${key ? ` data-key="${esc(key)}"` : ''}>${esc(s)}</text>`;
+      if (!narrow) return text(b.label, 17, 'blk-t', b.key) + '\n          ' + text(info, 32, 'blk-i');
+      const label = wrap(b.label, Math.floor((bw - 16) / 7.6));
+      return label.map((s, i) => text(s, 16 + i * 15, 'blk-t', b.key)).join('') +
+        wrap(info, Math.floor((bw - 16) / 5.8)).map((s, i) => text(s, 16 + label.length * 15 + i * 13, 'blk-i')).join('');
+    };
     for (const side of ['L', 'M', 'R']) {
       let y = side === 'M' ? 60 : 10;
-      const x = side === 'L' ? 10 : side === 'R' ? W - BW - 10 : (W - MW) / 2;
+      const x = side === 'L' ? EDGE : side === 'R' ? W - BW - EDGE : (W - MW) / 2;
       const bw = side === 'M' ? MW : BW;
       for (const b of cols[side]) {
         const fibers = b.fibers.filter(f => !onlyUsed || used.has(b.key + '#' + f.n));
         const h = HEAD + fibers.length * ROW + 6;
         svg += `<g class="blk"><rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="6" class="blk-bg"/>
-          <text x="${x + 10}" y="${y + 17}" class="blk-t" data-key="${esc(b.key)}">${esc(b.label)}</text>
-          <text x="${x + 10}" y="${y + 32}" class="blk-i">${esc(b.info)}${b.kind === 'cable' ? (b.side === 'L' ? ' · kończy się tu' : ' · zaczyna się tu') : ''}</text>`;
+          ${head(b, x + 10, y, bw)}`;
         let ry = y + HEAD;
         let lastTube = null;
         for (const f of fibers) {
@@ -87,7 +112,7 @@ window.SpliceView = (() => {
             svg += `<text x="${x + bw / 2}" y="${ry + ROW - 4}" text-anchor="middle" class="fb${isUsed ? '' : ' unused'}">${esc(portLabel(f))}</text>`;
             ry += ROW; continue;
           }
-          const tx = side === 'L' ? x + 10 : x + 46;
+          const tx = side === 'L' ? x + 10 : x + TX;
           if (f.tubeColor) svg += `<rect x="${side === 'L' ? x + BW - 26 : x + 4}" y="${ry + 1}" width="8" height="${ROW - 2}" fill="${colorOf(d, f.tubeColor)}" class="tube"><title>Tuba ${f.tube + 1}: ${esc(plOf(d, f.tubeColor))}</title></rect>`;
           if (f.tubeColor && f.tube !== lastTube && lastTube !== null) svg += `<line x1="${x + 4}" x2="${x + bw - 4}" y1="${ry}" y2="${ry}" class="tube-sep"/>`;
           lastTube = f.tube;
@@ -138,6 +163,16 @@ window.SpliceView = (() => {
     box.querySelectorAll('.blk-t').forEach(t => t.onclick = () => {
       const [table, id] = t.dataset.key.split(':');
       ov.hidden = true; onCable && onCable(table, +id);
+    });
+
+    // Na dotyku nie ma dymka po najechaniu, więc opis połączenia pokazujemy po stuknięciu w linię.
+    const tip = ov.querySelector('.sp-tip');
+    tip.hidden = true;
+    if (narrow) box.querySelectorAll('.lnk').forEach(g => g.onclick = () => {
+      box.querySelectorAll('.lnk.on').forEach(x => x.classList.remove('on'));
+      g.classList.add('on');
+      tip.textContent = g.querySelector('title').textContent;
+      tip.hidden = false;
     });
 
     // lista tekstowa, przeloty zwinięte w zakresy

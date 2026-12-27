@@ -1,5 +1,9 @@
 (() => {
-  const map = L.map('map', { preferCanvas: true, zoomControl: true }).setView([52.07, 19.48], 6);
+  // Telefon, także poziomo. Ten sam próg co w map.css: mapa na cały ekran, karta obiektu wysuwana z dołu.
+  const phone = matchMedia('(max-width: 800px), (pointer: coarse) and (max-height: 500px)');
+  // Palcem trudno trafić w cienką linię kabla, więc na dotyku łapiemy też obiekty tuż obok.
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const map = L.map('map', { preferCanvas: true, zoomControl: true, ...(touch && { renderer: L.canvas({ tolerance: 10 }) }) }).setView([52.07, 19.48], 6);
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 22, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap'
   }).addTo(map);
@@ -34,7 +38,7 @@
       onEachFeature: (f, lay) => {
         const p = f.properties;
         if (p.label) lay.bindTooltip(esc(p.label), { sticky: true });
-        lay.on('click', e => { L.DomEvent.stop(e); openCard(p.t, p.id, false); });
+        lay.on('click', e => { L.DomEvent.stop(e); openCard(p.t, p.id, false, e.latlng); });
       }
     });
   }
@@ -93,13 +97,15 @@
   map.on('moveend', reload);
 
   // --- karta obiektu ---
-  async function openCard(t, id, zoom) {
+  async function openCard(t, id, zoom, at) {
     const card = $('#card');
     card.hidden = false;
+    card.classList.remove('tall');
+    card.scrollTop = 0;
     card.innerHTML = '<span class="muted">Wczytywanie…</span>';
     try {
       const o = await api(`/api/object?t=${encodeURIComponent(t)}&id=${id}`);
-      let h = `<div class="kind">${esc(o.title)}</div><h2>${esc(o.label)}</h2>
+      let h = `<button class="grip" aria-label="Zmień wysokość karty"></button><div class="kind">${esc(o.title)}</div><h2>${esc(o.label)}</h2>
         <div class="actions"><button id="showBtn">Pokaż na mapie</button>${t === 'FiberSplice' ? '<button id="spliceBtn">Schemat spawów</button>' : ''}<button id="closeBtn">Zamknij</button></div><table>`;
       for (const f of o.fields)
         h += `<tr><td>${esc(f.name)}</td><td>${f.link ? objLink(f.link.table, f.link.id, f.value) : esc(f.value)}</td></tr>`;
@@ -116,24 +122,31 @@
         h += '</div>';
       }
       card.innerHTML = h;
-      $('#showBtn').onclick = () => showGeometry(t, id, true);
+      card.querySelector('.grip').onclick = () => card.classList.toggle('tall');
+      $('#showBtn').onclick = () => { card.classList.remove('tall'); showGeometry(t, id, true); };
       if ($('#spliceMini')) SpliceView.embed($('#spliceMini'), id, (tt, ii) => openCard(tt, ii, true));
       if ($('#spliceBtn')) $('#spliceBtn').onclick = () => SpliceView.open(id, (tt, ii) => openCard(tt, ii, true));
       $('#closeBtn').onclick = () => { card.hidden = true; highlight.clearLayers(); };
       card.querySelectorAll('a.obj').forEach(a => a.onclick = () => openCard(a.dataset.t, +a.dataset.id, true));
-      showGeometry(t, id, zoom);
+      showGeometry(t, id, zoom, at);
     } catch (e) { card.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
   }
   const objLink = (t, id, label) => `<a class="obj" data-t="${esc(t)}" data-id="${id}" title="${esc(t)} #${id}">${esc(label || ('#' + id))}</a>`;
 
-  async function showGeometry(t, id, zoom) {
+  // Część mapy zasłonięta na telefonie przez wyszukiwarkę i kartę obiektu.
+  const covered = () => phone.matches
+    ? { paddingTopLeft: [30, 70], paddingBottomRight: [30, ($('#card').hidden ? 0 : $('#card').offsetHeight) + 30] }
+    : { padding: [40, 40] };
+
+  async function showGeometry(t, id, zoom, at) {
     const fc = await api(`/api/geometry?t=${encodeURIComponent(t)}&id=${id}`);
     highlight.clearLayers();
+    if (at && phone.matches) map.panInside(at, covered());
     if (!fc.features.length) return;
     highlight.addData(fc);
     if (zoom) {
       const b = highlight.getBounds();
-      if (b.isValid()) map.fitBounds(b, { maxZoom: 19, padding: [40, 40] });
+      if (b.isValid()) map.fitBounds(b, { maxZoom: 19, ...covered() });
     }
   }
 
@@ -150,10 +163,16 @@
       $('#results').querySelectorAll('.r').forEach(d => d.onclick = () => {
         const r = res[+d.dataset.i];
         $('#results').innerHTML = '';
+        if (phone.matches) $('#q').blur(); // chowa klawiaturę
         openCard(r.t, r.id, true);
       });
     }, 300);
   });
+
+  if (phone.matches) {
+    $('#layersBox').open = false;
+    map.on('click', () => { $('#layersBox').open = false; $('#results').innerHTML = ''; });
+  }
 
   init().catch(e => status('Błąd: ' + e.message));
 })();
