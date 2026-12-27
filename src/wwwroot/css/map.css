@@ -100,5 +100,6 @@ header nav { display:flex; gap:16px; align-items:center; } header nav a:not(.bra
   .sp-body { padding:8px; }
   .sp-list .grid { width:100%; } .sp-list .grid td { white-space:normal; padding:8px 6px; }
   .sp-tip { padding:12px; border-top:1px solid var(--line); background:#1d2330; color:#fff; font-size:15px; }
+  .fb { font-size:15px; } .fb.port { font-size:13px; }
   .lnk.on .ln { stroke-width:5; opacity:1; }
 }
