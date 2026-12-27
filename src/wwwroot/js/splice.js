@@ -85,6 +85,12 @@ window.SpliceView = (() => {
     const minW = cols.M.length ? minMid : min;
     const W = opts ? minW : Math.max(minW, ov.querySelector('.sp-body').clientWidth - (narrow ? 16 : 30));
     let H = 0, svg = '';
+    // Długie nazwy kolorów nachodziłyby na znaczniki. Pełna jest w opisie połączenia i na liście.
+    const short = c => {
+      if (!narrow) return c;
+      c = c.replace('prążkowany', 'prążk.');
+      return c.length > 16 ? c.slice(0, 15) + '…' : c;
+    };
     const head = (b, x, y, bw) => {
       const info = b.info + (b.kind === 'cable' ? (b.side === 'L' ? ' · kończy się tu' : ' · zaczyna się tu') : '');
       const text = (s, dy, cls, key) => `<text x="${x}" y="${y + dy}" class="${cls}"${key ? ` data-key="${esc(key)}"` : ''}>${esc(s)}</text>`;
@@ -118,7 +124,7 @@ window.SpliceView = (() => {
           lastTube = f.tube;
           const dashed = f.color && d.colors[f.color]?.dashed;
           if (f.color || b.kind === 'cable') svg += `<circle cx="${side === 'L' ? x + BW - 10 : x + 22}" cy="${ry + ROW / 2}" r="5" fill="${colorOf(d, f.color)}" stroke="#333" stroke-width=".6" ${dashed ? 'stroke-dasharray="2 1.5" stroke-width="1.6"' : ''}/>`;
-          svg += `<text x="${tx}" y="${ry + ROW - 4}" class="fb${isUsed ? '' : ' unused'}">${f.n + 1}${f.color ? ' · ' + esc(plOf(d, f.color).toLowerCase()) : ''}</text>`;
+          svg += `<text x="${tx}" y="${ry + ROW - 4}" class="fb${isUsed ? '' : ' unused'}">${f.n + 1}${f.color ? ' · ' + esc(short(plOf(d, f.color).toLowerCase())) : ''}</text>`;
           ry += ROW;
         }
         y += h + GAP;
