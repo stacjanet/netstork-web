@@ -23,3 +23,19 @@ table.grid { border-collapse:collapse; background:#fff; }
 .login { max-width:320px; margin:60px auto; background:#fff; padding:24px; border-radius:10px; border:1px solid var(--line); }
 .login label { display:block; margin-bottom:12px; } .login input { width:100%; min-width:0 !important; margin-top:4px; }
 .login button { width:100%; }
+
+@media screen and (max-width: 800px), screen and (pointer: coarse) and (max-height: 500px) {
+  header { padding:0 12px; white-space:nowrap; }
+  header a { display:inline-block; padding:10px 0; }
+  header nav { display:flex; gap:20px; }
+  header nav a.brand:not(:only-child) { display:none; }
+  .who { overflow:hidden; text-overflow:ellipsis; margin-left:16px; }
+  main { padding:12px; }
+  .bar input:not([type=checkbox]):not([type=hidden]) { flex:1 1 100%; min-width:0; height:44px; font-size:16px; }
+  .bar button { min-height:44px; } .bar label { min-height:44px; display:flex; align-items:center; gap:6px; }
+  .grid th, .grid td { padding:10px; }
+  main > table.grid { width:100%; }
+  main > table.grid td { white-space:normal; overflow-wrap:anywhere; } main > table.grid th { white-space:normal; }
+  .pager a { padding:10px 0; }
+  .login { margin:24px auto; } .login input { height:44px; font-size:16px; } .login button { min-height:44px; }
+}
