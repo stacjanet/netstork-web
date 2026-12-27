@@ -67,8 +67,12 @@ header nav { display:flex; gap:16px; align-items:center; } header nav a:not(.bra
 
   #layersBox { top:60px; left:8px; margin:0; }
   #layersBox summary { padding:0 14px; line-height:44px; }
-  #layers { max-height:45vh; overflow:auto; padding:0 14px 8px; }
-  #layers label { min-height:40px; gap:10px; font-size:15px; }
+  /* Android nie pokazuje paska przewijania, więc o dalszych warstwach mówi cień na dole. */
+  #layers { display:flex; flex-direction:column; max-height:calc(100vh - 180px); max-height:calc(100dvh - 180px); overflow:auto; padding:0 14px 8px;
+    background:linear-gradient(#fff 30%, transparent) top / 100% 40px no-repeat local, linear-gradient(transparent, #fff 70%) bottom / 100% 40px no-repeat local,
+      linear-gradient(rgba(0,0,0,.18), transparent) top / 100% 12px no-repeat, linear-gradient(transparent, rgba(0,0,0,.18)) bottom / 100% 12px no-repeat, #fff; }
+  #layers .extra { order:1; } /* najpierw warstwy, które są włączone od początku */
+  #layers label { flex:none; min-height:40px; gap:10px; font-size:15px; }
   #layers input { width:20px; height:20px; }
   #status:not(:empty) { left:50%; bottom:24px; transform:translateX(-50%); width:max-content; max-width:90%; margin:0; padding:6px 12px; }
   #map .leaflet-control-zoom { display:none; } /* są dwa palce */

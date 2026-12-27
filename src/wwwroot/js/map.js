@@ -52,6 +52,7 @@
       groups[l.key] = makeGroup(l);
       if (l.visible) groups[l.key].addTo(map);
       const lab = document.createElement('label');
+      if (!l.visible) lab.className = 'extra';
       lab.innerHTML = `<input type="checkbox" ${l.visible ? 'checked' : ''}/><span class="sw" style="background:${l.color}"></span>${esc(l.title)}`;
       lab.querySelector('input').onchange = e => {
         l.visible = e.target.checked;
