@@ -22,6 +22,8 @@ catch (Exception) { /* brak uprawnień – zostają klucze w pamięci */ }
 builder.Services.AddSingleton<Db>();
 builder.Services.AddSingleton<MapRepo>();
 builder.Services.AddSingleton<SpliceRepo>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<PhotoStore>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
     {
@@ -83,6 +85,27 @@ api.MapGet("/geometry", async (MapRepo m, string t, int id) =>
     Results.Text((await m.GetGeometryAsync(t, id)).ToJsonString(), "application/json"));
 api.MapGet("/splice", async (SpliceRepo sr, int id) =>
     await sr.GetAsync(id) is { } s ? Results.Ok(s) : Results.NotFound());
+api.MapGet("/photos", async (MapRepo m, PhotoStore ps, string t, int id) =>
+    await m.TableNameAsync(t) is { } table ? Results.Ok(ps.List(table, id)) : Results.NotFound());
+api.MapGet("/photo", async (HttpContext http, MapRepo m, PhotoStore ps, string t, int id, string name) =>
+{
+    if (await m.TableNameAsync(t) is not { } table || ps.Find(table, id, name) is not { } f) return Results.NotFound();
+    http.Response.Headers.CacheControl = "private, max-age=86400";
+    http.Response.Headers.XContentTypeOptions = "nosniff";
+    return Results.File(f.Path, f.Type, enableRangeProcessing: true);
+});
+// Zdjęcie jako treść żądania z typem image/*: takiego żądania obca strona nie wyśle w imieniu zalogowanej osoby.
+api.MapPost("/photos", async (HttpContext http, MapRepo m, PhotoStore ps, string t, int id) =>
+{
+    if (http.Request.ContentType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) != true) return Results.Problem("To nie jest zdjęcie.", statusCode: 415);
+    if (http.Request.ContentLength is not (> 0 and <= PhotoStore.MaxBytes)) return Results.Problem("Zdjęcie jest za duże.", statusCode: 413);
+    if (await m.TableNameAsync(t) is not { } table || !await m.ExistsAsync(table, id)) return Results.NotFound();
+    if (!ps.List(table, id).Enabled) return Results.NotFound();
+    var data = new byte[http.Request.ContentLength.Value];
+    await http.Request.Body.ReadExactlyAsync(data, http.RequestAborted);
+    return await ps.SaveAsync(table, id, http.User.Identity?.Name ?? "", data) is { } name
+        ? Results.Ok(new { name }) : Results.Problem("To nie jest zdjęcie JPEG ani PNG.", statusCode: 415);
+});
 api.MapGet("/search", async (MapRepo m, string q) =>
     string.IsNullOrWhiteSpace(q) || q.Trim().Length < 2 ? Results.Ok(Array.Empty<object>()) : Results.Ok(await m.SearchAsync(q.Trim())));
 app.Run();
