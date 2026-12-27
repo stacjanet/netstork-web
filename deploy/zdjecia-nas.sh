@@ -55,8 +55,10 @@ fi
 
 BACKUP=/root/netstork-web-kopia-$(date +%Y%m%d-%H%M%S)
 cp -a "$APP" "$BACKUP"
-cp "$SRC/NetstorkWeb.dll" "$APP/"
-cp -r "$SRC/wwwroot/." "$APP/wwwroot/"
+if [ "$SRC" != "$(cd "$APP" && pwd)" ]; then # paczka rozpakowana wprost w katalogu programu jest już na miejscu
+    cp "$SRC/NetstorkWeb.dll" "$APP/"
+    cp -r "$SRC/wwwroot/." "$APP/wwwroot/"
+fi
 systemctl restart netstork-web
 sleep 4
 if ! systemctl is-active -q netstork-web; then
