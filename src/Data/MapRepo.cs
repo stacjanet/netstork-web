@@ -133,6 +133,21 @@ public class MapRepo
 
     public async Task<List<Layer>> GetLayersAsync() { await EnsureSchemaAsync(); return _layers!; }
 
+    /// <summary>Nazwa tabeli dokładnie jak w bazie albo null, gdy takiej nie ma.</summary>
+    public async Task<string?> TableNameAsync(string table)
+    {
+        await EnsureSchemaAsync();
+        return _cols!.Keys.FirstOrDefault(k => k.Equals(table, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public async Task<bool> ExistsAsync(string table, int id)
+    {
+        await using var con = await OpenAsync();
+        await using var cmd = new SqlCommand($"SELECT 1 FROM {Q(table)} WHERE id = @id", con);
+        cmd.Parameters.AddWithValue("@id", id);
+        return await cmd.ExecuteScalarAsync() != null;
+    }
+
     // Wyrażenie SQL z czytelną nazwą obiektu.
     private string? DisplayExpr(string table)
     {

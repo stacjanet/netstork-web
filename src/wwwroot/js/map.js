@@ -23,6 +23,83 @@
     return r.json();
   };
 
+  // --- gdzie jestem ---
+  // Pierwsze dotknięcie włącza położenie i mapa idzie za nim. Po przesunięciu mapy dotknięcie wraca do położenia, kolejne je wyłącza.
+  const me = { on: false, follow: false, at: null };
+  if (touch) {
+    const pane = map.createPane('me');
+    pane.style.zIndex = 450; // nad obiektami sieci, ale nie zabiera im dotyku
+    pane.style.pointerEvents = 'none';
+    const shape = { renderer: L.svg({ pane: 'me' }), pane: 'me', interactive: false };
+    const range = L.circle([0, 0], { ...shape, radius: 0, color: '#1a73e8', weight: 1, fillOpacity: .12 });
+    const dot = L.circleMarker([0, 0], { ...shape, radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 });
+    let button, slow;
+
+    const control = L.control({ position: 'topright' });
+    control.onAdd = () => {
+      const box = L.DomUtil.create('div', 'leaflet-bar locate');
+      box.innerHTML = `<button type="button" aria-label="Gdzie jestem"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="7"/><circle class="core" cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>`;
+      L.DomEvent.disableClickPropagation(box);
+      button = box.firstElementChild;
+      button.onclick = () => {
+        if (!me.on) start();
+        else if (me.at && !me.follow) { me.follow = true; center(); }
+        else stop();
+        show();
+      };
+      return box;
+    };
+    control.addTo(map);
+
+    const show = me.show = () => {
+      button.classList.toggle('on', me.on);
+      button.classList.toggle('wait', me.on && !me.at);
+      button.classList.toggle('follow', me.on && !!me.at && me.follow);
+      button.setAttribute('aria-pressed', me.on);
+    };
+    const center = () => map.setView(me.at, Math.max(map.getZoom(), 17));
+    const watch = () => {
+      map.locate({ watch: true, enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+      clearTimeout(slow);
+      slow = setTimeout(() => { if (me.on && !me.at) status('Wciąż szukam położenia. Sprawdź, czy lokalizacja w telefonie jest włączona.'); }, 15000);
+    };
+    const start = () => { me.on = me.follow = true; me.at = null; watch(); };
+    const stop = () => {
+      me.on = me.follow = false;
+      me.at = null;
+      map.stopLocate();
+      clearTimeout(slow);
+      range.remove();
+      dot.remove();
+    };
+
+    map.on('locationfound', e => {
+      if (!me.on) return;
+      const first = !me.at;
+      me.at = e.latlng;
+      range.setLatLng(e.latlng).setRadius(e.accuracy).addTo(map);
+      dot.setLatLng(e.latlng).addTo(map);
+      if (first && me.follow) center();
+      else if (me.follow) map.panTo(e.latlng);
+      if (first) status(e.accuracy > 500 ? 'Położenie jest tylko przybliżone. Zezwól aplikacji na dokładną lokalizację.' : '');
+      show();
+    });
+    map.on('locationerror', e => {
+      if (!me.on || (e.code !== 1 && me.at)) return; // chwilowy brak sygnału: zostaje ostatnie położenie
+      stop();
+      show();
+      status(e.code === 1 ? 'Brak zgody na lokalizację. Włącz ją w ustawieniach telefonu.'
+                          : 'Nie udało się ustalić położenia. Sprawdź, czy lokalizacja w telefonie jest włączona.');
+    });
+    map.on('dragstart', () => { me.follow = false; show(); });
+    // W tle GPS tylko zużywałby baterię.
+    document.addEventListener('visibilitychange', () => {
+      if (!me.on) return;
+      if (document.hidden) map.stopLocate(); else watch();
+    });
+  }
+
   let layers = [];
   const groups = {};
   const highlight = L.geoJSON(null, { style: { color: '#00e5ff', weight: 8, opacity: .7 },
@@ -101,6 +178,7 @@
   async function openCard(t, id, zoom, at) {
     const card = $('#card');
     card.hidden = false;
+    if (me.follow) { me.follow = false; me.show(); } // inaczej mapa uciekłaby od otwartego obiektu
     card.classList.remove('tall');
     card.scrollTop = 0;
     card.innerHTML = '<span class="muted">Wczytywanie…</span>';
@@ -110,7 +188,7 @@
         <div class="actions"><button id="showBtn">Pokaż na mapie</button>${t === 'FiberSplice' ? '<button id="spliceBtn">Schemat spawów</button>' : ''}<button id="closeBtn">Zamknij</button></div><table>`;
       for (const f of o.fields)
         h += `<tr><td>${esc(f.name)}</td><td>${f.link ? objLink(f.link.table, f.link.id, f.value) : esc(f.value)}</td></tr>`;
-      h += '</table>';
+      h += '</table><div id="photos"></div>';
       if (t === 'FiberSplice') h += `<h3>Schemat spawów <span class="muted">(kliknij, aby powiększyć)</span></h3><div id="spliceMini" class="splice-mini"></div>`;
       for (const g of o.related) {
         if (t === 'FiberSplice' && ['Connection', 'Splitter', 'WDM', 'Tray', 'PatchPanel', 'ConnectionRange'].includes(g.table)) continue;
@@ -123,6 +201,7 @@
         h += '</div>';
       }
       card.innerHTML = h;
+      if (touch) showPhotos($('#photos'), t, id);
       card.querySelector('.grip').onclick = () => card.classList.toggle('tall');
       $('#showBtn').onclick = () => { card.classList.remove('tall'); showGeometry(t, id, true); };
       if ($('#spliceMini')) SpliceView.embed($('#spliceMini'), id, (tt, ii) => openCard(tt, ii, true));
@@ -133,6 +212,74 @@
     } catch (e) { card.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
   }
   const objLink = (t, id, label) => `<a class="obj" data-t="${esc(t)}" data-id="${id}" title="${esc(t)} #${id}">${esc(label || ('#' + id))}</a>`;
+
+  // --- zdjęcia (tylko na dotyku, na PC otwiera je NetStork) ---
+  async function showPhotos(box, t, id, message = '') {
+    const key = `t=${encodeURIComponent(t)}&id=${id}`;
+    let list;
+    try { list = await api('/api/photos?' + key); }
+    catch (e) { box.innerHTML = `<h3>Zdjęcia</h3><div class="err">${esc(e.message)}</div>`; return; }
+    if (!list.enabled) return;
+    const src = name => `/api/photo?${key}&name=${encodeURIComponent(name)}`;
+    box.innerHTML = `<h3>Zdjęcia <span class="muted">(${list.photos.length})</span></h3>
+      <div class="photos">${list.photos.map(n => `<button class="photo"><img loading="lazy" alt="${esc(n)}" src="${esc(src(n))}"/></button>`).join('')}</div>
+      ${list.other.length ? `<div class="muted">Inne pliki (tylko na PC): ${list.other.map(esc).join(', ')}</div>` : ''}
+      <div class="photo-add"><label class="btn">Zrób zdjęcie<input type="file" accept="image/*" capture="environment"/></label>
+        <label class="btn">Dodaj z galerii<input type="file" accept="image/*" multiple/></label></div><div class="photo-msg" role="status">${message}</div>`;
+    box.querySelectorAll('.photo').forEach((b, i) => b.onclick = () => viewPhoto(src(list.photos[i]), list.photos[i]));
+    box.querySelectorAll('input').forEach(input => input.onchange = async () => {
+      const files = [...input.files], msg = box.querySelector('.photo-msg');
+      if (!files.length) return;
+      box.querySelectorAll('input').forEach(x => x.disabled = true);
+      let sent = 0, error = '';
+      try {
+        for (const f of files) {
+          msg.textContent = `Wysyłanie ${sent + 1} z ${files.length}…`;
+          const r = await fetch('/api/photos?' + key, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: await shrink(f) });
+          if (r.status === 401) { location.href = '/Login?ReturnUrl=/'; return; }
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || (r.status === 413 ? 'Zdjęcie jest za duże dla serwera.' : 'Błąd serwera ' + r.status));
+          sent++;
+        }
+      } catch (e) { error = e instanceof TypeError ? 'Brak połączenia z serwerem.' : e.message; }
+      showPhotos(box, t, id, error
+        ? `<div class="err">Wysłano ${sent} z ${files.length}. ${esc(error)}</div>`
+        : `<div class="muted">${sent === 1 ? 'Zdjęcie zapisane.' : `Zapisano zdjęcia: ${sent}.`}</div>`);
+    });
+  }
+
+  // Zdjęcie z telefonu ma kilka MB. 2560 px wystarcza, żeby odczytać opisy w mufie, a wysyła się dużo szybciej.
+  async function shrink(file) {
+    let img;
+    try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch { throw new Error('Tego pliku nie da się odczytać jako zdjęcia.'); }
+    const k = Math.min(1, 2560 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * k);
+    c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    img.close();
+    return new Promise((ok, fail) => c.toBlob(b => b ? ok(b) : fail(new Error('Nie udało się przygotować zdjęcia.')), 'image/jpeg', .85));
+  }
+
+  function viewPhoto(src, name) {
+    const ov = document.createElement('div');
+    ov.className = 'photo-view';
+    ov.innerHTML = `<div class="photo-head"><span>${esc(name)}</span><button>Zamknij</button></div><div class="photo-map"></div>`;
+    document.body.appendChild(ov);
+    const img = new Image();
+    let view;
+    img.onload = () => {
+      // Leaflet daje szczypanie i przesuwanie takie samo jak na mapie.
+      view = L.map(ov.querySelector('.photo-map'), { crs: L.CRS.Simple, zoomControl: false, attributionControl: false, zoomSnap: 0, maxZoom: 2, minZoom: -8 });
+      const b = [[0, 0], [img.naturalHeight, img.naturalWidth]];
+      L.imageOverlay(src, b).addTo(view);
+      view.fitBounds(b);
+      view.setMinZoom(view.getZoom());
+    };
+    img.onerror = () => ov.querySelector('.photo-map').innerHTML = '<div class="err">Nie udało się wczytać zdjęcia.</div>';
+    img.src = src;
+    ov.querySelector('button').onclick = () => { view?.remove(); ov.remove(); };
+  }
 
   // Część mapy zasłonięta na telefonie przez wyszukiwarkę i kartę obiektu.
   const covered = () => phone.matches

@@ -3,7 +3,7 @@
 Nieoficjalna przeglądarka WWW (tylko do odczytu) dla bazy danych programu Globema NetStork
 (MS SQL Server). Projekt nie jest związany z firmą Globema; NetStork jest jej znakiem towarowym.
 
-Aplikacja ASP.NET Core 8 tylko do odczytu, dostęp po zalogowaniu (login/hasło z konfiguracji).
+Aplikacja ASP.NET Core 8, baza tylko do odczytu, dostęp po zalogowaniu (login/hasło z konfiguracji).
 
 - **Mapa** (strona główna): kable, trasy podziemne i napowietrzne, studnie, mufy, szafy, słupy, budynki
   i inne obiekty z położeniem. Warstwy wykrywane są automatycznie z kolumn `geography` bazy NetStork.
@@ -14,6 +14,7 @@ Aplikacja ASP.NET Core 8 tylko do odczytu, dostęp po zalogowaniu (login/hasło 
 - **Schemat spawów**: na karcie mufy przycisk „Schemat spawów” pokazuje kable wchodzące i wychodzące
   z kolorami tub i włókien oraz linie połączeń (ciągła z kropką = spaw, przerywana = przelot).
   Jest też lista tekstowa i drukowanie. Włókna numerowane od 1.
+- **Telefon**: „Gdzie jestem” na mapie oraz oglądanie i dodawanie zdjęć obiektu.
 - **Tabele**: surowy podgląd każdej tabeli bazy (stronicowanie, sortowanie, szukanie).
 
 Paczka jest „self-contained”: na Debianie nie trzeba instalować .NET.
@@ -103,6 +104,18 @@ Następnie:
 
 Jeśli na serwerze działa firewall, otwórz 80 i 443 dla sieci VPN.
 
+## 6. Zdjęcia obiektów (opcjonalnie)
+
+Na telefonie karta obiektu pokazuje zdjęcia z katalogu dokumentów NetStork
+(`OnlineConfig/Documents/{Tabela}_{id}_docs`) i pozwala dodać nowe. Niczego nie zmienia ani nie usuwa,
+a program na PC widzi te same pliki. Katalog wskazuje ustawienie `Documents:Path`; puste = bez zdjęć.
+
+Katalog z NAS-a podłącza skrypt (obok niego muszą leżeć `NetstorkWeb.dll` i `wwwroot` z nowej wersji):
+
+    bash zdjecia-nas.sh '//nas.example.pl/Udzial/NetStork/OnlineConfig/Documents'
+
+Najlepiej założyć na NAS-ie osobne konto z dostępem tylko do tego katalogu.
+
 ## Pierwsze uruchomienie mapy
 
 Mapa otwiera się na obszarze, na którym leżą studnie i mufy. Potem zapamiętuje ostatni widok.
@@ -130,5 +143,6 @@ wyłącznie na serwerze w `/etc/netstork-web/appsettings.json` – nigdy w repoz
 Struktura:
 - `src/` – aplikacja (Razor Pages + API mapy, Leaflet w `wwwroot/lib`)
   - `Data/MapRepo.cs` – warstwy, karty obiektów, wyszukiwarka
+  - `Data/PhotoStore.cs` – zdjęcia obiektów z katalogu dokumentów NetStork
   - `Data/SpliceRepo.cs` – spawy w mufie (Connection.spec, splittery, kolory włókien)
 - `deploy/` – plik usługi systemd, konfiguracja nginx, zapytanie o strukturę bazy
