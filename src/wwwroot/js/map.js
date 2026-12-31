@@ -120,11 +120,32 @@
     });
   }
 
+  // Budynki pokazują się same dopiero z bliska, żeby nie zasłaniały sieci. Skalę wybiera się w „Warstwach”, przeglądarka ją pamięta.
+  // Klucz to przybliżenie mapy, opis to długość, którą pokazuje wtedy podziałka w rogu mapy (w Polsce).
+  const BUILDING_SCALES = { 14: '500 m', 15: '200 m', 16: '100 m', 17: '50 m', 18: '30 m', 19: '10 m', 20: '5 m' };
+  let buildingZoom = +localStorage.getItem('ns-buildings-zoom');
+  if (!BUILDING_SCALES[buildingZoom]) buildingZoom = 18;
+  const tooFar = l => map.getZoom() < (l.table === 'Building' ? Math.max(buildingZoom, l.minZoom) : l.minZoom);
+
+  function addBuildingScale(box) {
+    const row = document.createElement('label');
+    row.className = 'scale';
+    row.innerHTML = 'Budynki od podziałki <select>' + Object.entries(BUILDING_SCALES)
+      .map(([z, t]) => `<option value="${z}" ${+z === buildingZoom ? 'selected' : ''}>${t}</option>`).join('') + '</select>';
+    row.querySelector('select').onchange = e => {
+      buildingZoom = +e.target.value;
+      localStorage.setItem('ns-buildings-zoom', buildingZoom);
+      reload();
+    };
+    box.appendChild(row);
+  }
+
   async function init() {
     const data = await api('/api/layers');
     layers = data.layers;
     const box = $('#layers');
     box.innerHTML = '';
+    const lastBuilding = layers.findLast(l => l.table === 'Building');
     for (const l of layers) {
       groups[l.key] = makeGroup(l);
       if (l.visible) groups[l.key].addTo(map);
@@ -136,6 +157,7 @@
         if (l.visible) { groups[l.key].addTo(map); loadLayer(l); } else map.removeLayer(groups[l.key]);
       };
       box.appendChild(lab);
+      if (l === lastBuilding) addBuildingScale(box);
     }
     if (data.gpon) addOntLayer(box);
     const saved = JSON.parse(localStorage.getItem('ns-view') || 'null');
@@ -148,11 +170,13 @@
   async function loadLayer(l) {
     if (!l.visible) return;
     const b = map.getBounds().pad(0.2);
-    if (map.getZoom() < l.minZoom) { groups[l.key].clearLayers(); loaded[l.key] = null; return 'zoom'; }
+    const hide = () => { groups[l.key].clearLayers(); loaded[l.key] = null; return map.getZoom() < l.minZoom ? 'zoom' : null; };
+    if (tooFar(l)) return hide();
     const key = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(x => x.toFixed(4)).join(',');
     if (loaded[l.key] === key) return;
     const qs = new URLSearchParams({ layer: l.key, w: b.getWest(), s: b.getSouth(), e: b.getEast(), n: b.getNorth() });
     const fc = await api('/api/features?' + qs);
+    if (tooFar(l)) return hide(); // mapa oddaliła się w czasie wczytywania
     groups[l.key].clearLayers();
     groups[l.key].addData(fc);
     loaded[l.key] = key;

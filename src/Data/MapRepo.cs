@@ -125,10 +125,11 @@ public class MapRepo
                     var title = known ? k.Title : table;
                     if (c.Name == "area") title += " – obrys";
                     else if (c.Name != "location" && c.Name != "line") title += $" ({c.Name})";
+                    // Budynek może mieć sam punkt bez obrysu, więc budynki mają włączone obie warstwy.
                     var hasArea = list.Any(x => x.Name == "area" && x.Type == "geography");
                     layers.Add(new Layer($"{table}.{c.Name}", table, c.Name, title,
                         known ? k.Color : Palette[pal++ % Palette.Length],
-                        known && k.Visible && (c.Name is "line" or "area" || (c.Name == "location" && !hasArea)),
+                        known && k.Visible && (c.Name is "line" or "area" || (c.Name == "location" && (!hasArea || table == "Building"))),
                         c.Name == "area" && table == "Project" ? 0 : 14));
                 }
             SplitBySplice(layers, cols, "Pole", "pole_id", "Słupy");

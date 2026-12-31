@@ -6,7 +6,8 @@ Nieoficjalna przeglądarka WWW (tylko do odczytu) dla bazy danych programu Globe
 Aplikacja ASP.NET Core 8, baza tylko do odczytu, dostęp po zalogowaniu (login/hasło z konfiguracji).
 
 - **Mapa** (strona główna): kable, trasy podziemne i napowietrzne, studnie, mufy, szafy, słupy, budynki
-  i inne obiekty z położeniem. Słupy i studnie bez muf są domyślnie ukryte, włączają je warstwy „Słupy bez muf” i „Studnie bez muf”. Warstwy wykrywane są automatycznie z kolumn `geography` bazy NetStork.
+  i inne obiekty z położeniem. Słupy i studnie bez muf są domyślnie ukryte, włączają je warstwy „Słupy bez muf” i „Studnie bez muf”.
+  Budynki pojawiają się dopiero po przybliżeniu mapy, skalę wybiera się na liście warstw. Warstwy wykrywane są automatycznie z kolumn `geography` bazy NetStork.
   Kliknięcie obiektu otwiera jego kartę (typ, właściciel, początek/koniec, długości, daty, uwagi),
   z listą powiązań, np. kable w trasie albo trasy, którymi biegnie kabel. Kliknięcie powiązania przechodzi
   do tamtego obiektu i podświetla go na mapie. Wyszukiwarka szuka po etykietach.
