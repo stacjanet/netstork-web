@@ -1,11 +1,16 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Microsoft.Data.SqlClient;
 
 namespace NetstorkWeb.Data;
 
-public record Layer(string Key, string Table, string Column, string Title, string Color, bool Visible, int MinZoom);
+public record Layer(string Key, string Table, string Column, string Title, string Color, bool Visible, int MinZoom)
+{
+    /// <summary>Dodatkowy warunek SQL, gdy warstwa pokazuje tylko część tabeli.</summary>
+    [JsonIgnore] public string? Filter { get; init; }
+}
 public record ColMeta(string Table, string Name, string Type);
 public record ObjRef(string Table, int Id, string Label);
 public record Field(string Name, string Value, ObjRef? Link);
@@ -126,10 +131,28 @@ public class MapRepo
                         known && k.Visible && (c.Name is "line" or "area" || (c.Name == "location" && !hasArea)),
                         c.Name == "area" && table == "Project" ? 0 : 14));
                 }
-            _layers = layers.OrderBy(l => Known.TryGetValue(l.Table, out var k) ? k.Order : 100).ThenBy(l => l.Title).ToList();
+            SplitPoles(layers, cols);
+            _layers = layers.OrderBy(l => Known.TryGetValue(l.Table, out var k) ? k.Order : 100).ThenByDescending(l => l.Visible).ThenBy(l => l.Title).ToList();
             _cols = cols;
         }
         finally { _lock.Release(); }
+    }
+
+    /// <summary>
+    /// Słupy jako dwie warstwy: z mufami (widoczna) i bez muf (domyślnie ukryta).
+    /// Mufa należy do słupa, gdy jest do niego przypisana wprost albo leży w szafie na tym słupie.
+    /// </summary>
+    private static void SplitPoles(List<Layer> layers, Dictionary<string, List<ColMeta>> cols)
+    {
+        bool Has(string t, string c) => cols.TryGetValue(t, out var l) && l.Any(x => x.Name.Equals(c, StringComparison.OrdinalIgnoreCase));
+        var i = layers.FindIndex(l => l.Table.Equals("Pole", StringComparison.OrdinalIgnoreCase) && l.Column == "location");
+        if (i < 0 || !Has("FiberSplice", "pole_id")) return;
+        var withSplice = "id IN (SELECT pole_id FROM FiberSplice WHERE pole_id IS NOT NULL)";
+        if (Has("FiberSplice", "cabinet_id") && Has("Cabinet", "pole_id"))
+            withSplice += " OR id IN (SELECT c.pole_id FROM Cabinet c JOIN FiberSplice f ON f.cabinet_id = c.id WHERE c.pole_id IS NOT NULL)";
+        var all = layers[i];
+        layers[i] = all with { Title = "Słupy z mufami", Filter = $"({withSplice})" };
+        layers.Insert(i + 1, all with { Key = all.Key + ".bez-muf", Title = "Słupy bez muf", Visible = false, Filter = $"NOT ({withSplice})" });
     }
 
     public async Task<List<Layer>> GetLayersAsync() { await EnsureSchemaAsync(); return _layers!; }
@@ -195,7 +218,7 @@ public class MapRepo
         var srid = await SridAsync(layer);
         var sql = $@"SELECT TOP (@lim) id, {disp ?? "NULL"}, {g}.STAsText()
                      FROM {Q(layer.Table)}
-                     WHERE {g} IS NOT NULL AND {g}.STIntersects(geography::STGeomFromText(@bbox, {srid})) = 1";
+                     WHERE {g} IS NOT NULL AND {g}.STIntersects(geography::STGeomFromText(@bbox, {srid})) = 1{(layer.Filter != null ? " AND " + layer.Filter : "")}";
         await using var con = await OpenAsync();
         await using var cmd = new SqlCommand(sql, con) { CommandTimeout = 60 };
         cmd.Parameters.AddWithValue("@lim", limit);
