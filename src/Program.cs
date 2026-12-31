@@ -24,6 +24,7 @@ builder.Services.AddSingleton<MapRepo>();
 builder.Services.AddSingleton<SpliceRepo>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<PhotoStore>();
+builder.Services.AddSingleton<GponClient>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
     {
@@ -73,7 +74,7 @@ api.AddEndpointFilter(async (ctx, next) =>
         return Results.Problem(ex.Message, statusCode: 500);
     }
 });
-api.MapGet("/layers", async (MapRepo m) => Results.Ok(new { layers = await m.GetLayersAsync(), extent = await m.GetExtentAsync() }));
+api.MapGet("/layers", async (MapRepo m, GponClient gpon) => Results.Ok(new { layers = await m.GetLayersAsync(), extent = await m.GetExtentAsync(), gpon = gpon.Enabled }));
 api.MapGet("/features", async (MapRepo m, string layer, double w, double s, double e, double n) =>
 {
     if (e - w > 1.0 || n - s > 1.0) return Results.Ok(new { type = "FeatureCollection", features = Array.Empty<object>(), tooLarge = true });
@@ -108,4 +109,22 @@ api.MapPost("/photos", async (HttpContext http, MapRepo m, PhotoStore ps, string
 });
 api.MapGet("/search", async (MapRepo m, string q) =>
     string.IsNullOrWhiteSpace(q) || q.Trim().Length < 2 ? Results.Ok(Array.Empty<object>()) : Results.Ok(await m.SearchAsync(q.Trim())));
+// ONT z GPON Monitor przy budynkach, które mają w NetStork wpisany ich numer seryjny.
+api.MapGet("/onts", async (MapRepo m, GponClient gpon) =>
+{
+    if (!gpon.Enabled) return Results.Ok(new { enabled = false });
+    var snapshot = await gpon.GetAsync();
+    var buildings = await m.GetOntBuildingsAsync();
+    return Results.Ok(new
+    {
+        enabled = true, errors = snapshot.Errors, link = gpon.LinkUrl,
+        buildings = buildings.Select(b => new
+        {
+            b.Id, b.Address, b.Lat, b.Lng,
+            onts = b.Serials.Select(sn => new { sn, ont = snapshot.BySn.GetValueOrDefault(sn) }),
+        }),
+    });
+});
+api.MapGet("/ont", async (GponClient gpon, string sn) =>
+    await gpon.GetDetailsAsync(sn) is { } d ? Results.Ok(d) : Results.NotFound());
 app.Run();

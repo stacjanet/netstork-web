@@ -11,6 +11,7 @@ public record ObjRef(string Table, int Id, string Label);
 public record Field(string Name, string Value, ObjRef? Link);
 public record RelatedGroup(string Table, string Via, int Count, List<RelatedRow> Rows);
 public record RelatedRow(ObjRef Self, List<ObjRef> Others, string Extra);
+public record OntBuilding(int Id, string Address, double Lat, double Lng, List<string> Serials);
 public record ObjectCard(string Table, string Title, int Id, string Label, List<Field> Fields, List<RelatedGroup> Related, bool HasGeometry);
 
 /// <summary>
@@ -450,6 +451,35 @@ public class MapRepo
                     ["lat"] = r.IsDBNull(2) ? null : r.GetDouble(2), ["lng"] = r.IsDBNull(3) ? null : r.GetDouble(3)
                 });
             if (res.Count > 100) break;
+        }
+        return res;
+    }
+
+    /// <summary>Budynki, które mają w polu „Oznaczenie” numer seryjny ONT.</summary>
+    public async Task<List<OntBuilding>> GetOntBuildingsAsync()
+    {
+        await EnsureSchemaAsync();
+        var res = new List<OntBuilding>();
+        if (!_cols!.TryGetValue("Building", out var cols)) return res;
+        bool Has(string c) => cols.Any(x => x.Name.Equals(c, StringComparison.OrdinalIgnoreCase));
+        var geo = new[] { "location", "area" }.Where(Has).Select(c => $"b.{Q(c)}").ToList();
+        if (geo.Count == 0 || !Has("label")) return res;
+        var center = (geo.Count > 1 ? $"COALESCE({string.Join(", ", geo)})" : geo[0]) + ".EnvelopeCenter()";
+        var address = Has("address_id") && _cols.ContainsKey("Address");
+        var number = Has("building_number") ? "b.[building_number]" : "NULL";
+        await using var con = await OpenAsync();
+        await using var cmd = new SqlCommand($@"SELECT b.id, b.[label], {(address ? "a.[street], a.[city]" : "NULL, NULL")}, {number}, p.c.Lat, p.c.Long
+            FROM Building b {(address ? "LEFT JOIN Address a ON a.id = b.address_id" : "")}
+            CROSS APPLY (SELECT {center} AS c) p
+            WHERE LEN(b.[label]) >= 12 AND p.c IS NOT NULL ORDER BY b.id", con);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            var serials = GponClient.ParseSerials(r.GetString(1)).ToList();
+            if (serials.Count == 0) continue;
+            string S(int i) => r.IsDBNull(i) ? "" : r.GetValue(i).ToString()!.Trim();
+            var place = string.Join(", ", new[] { $"{S(2)} {S(4)}".Trim(), S(3) }.Where(x => x.Length > 0));
+            res.Add(new OntBuilding(r.GetInt32(0), place, r.GetDouble(5), r.GetDouble(6), serials));
         }
         return res;
     }

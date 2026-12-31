@@ -117,6 +117,23 @@ Katalog z NAS-a podłącza skrypt (obok niego muszą leżeć `NetstorkWeb.dll` i
 
 Najlepiej założyć na NAS-ie osobne konto z dostępem tylko do tego katalogu.
 
+## 7. ONT z GPON Monitor (opcjonalnie)
+
+Warstwa „ONT” pokazuje przy budynkach stan ONT z aplikacji
+[GPON Monitor](https://github.com/stacjanet/gpon-monitor): online, zły sygnał, brak zasilania, offline.
+Kliknięcie ikony otwiera tabelkę z portem, opisem, modelem, mocą na ONT i na OLT oraz stanem i od kiedy trwa.
+
+W NetStork wpisz numer seryjny ONT w polu **Oznaczenie** budynku. Działa zapis `485754431A2B3C4D` i `HWTC1A2B3C4D`.
+Kilka ONT w jednym budynku oddziel przecinkiem albo spacją. Budynek musi mieć położenie (punkt albo obszar).
+
+W `/etc/netstork-web/appsettings.json` dopisz (potem `systemctl restart netstork-web`):
+
+    "Gpon": { "Url": "http://10.0.0.20:5000" }
+
+Ustawienia dodatkowe: `User` i `Password` (gdy GPON Monitor stoi za `auth_basic`), `AllowInvalidCertificate: true`
+(certyfikat self-signed), `RefreshSeconds` (domyślnie 60), `LinkUrl` (adres GPON Monitor dla przeglądarki, gdy jest
+inny niż `Url`). Pusty `Url` = bez warstwy ONT. Dane są tylko czytane, i to tylko wtedy, gdy ktoś ma otwartą mapę z tą warstwą.
+
 ## Pierwsze uruchomienie mapy
 
 Mapa otwiera się na obszarze, na którym leżą studnie i mufy. Potem zapamiętuje ostatni widok.
@@ -144,6 +161,7 @@ wyłącznie na serwerze w `/etc/netstork-web/appsettings.json` – nigdy w repoz
 Struktura:
 - `src/` – aplikacja (Razor Pages + API mapy, Leaflet w `wwwroot/lib`)
   - `Data/MapRepo.cs` – warstwy, karty obiektów, wyszukiwarka
+  - `Data/Gpon.cs` – odczyt ONT z GPON Monitor
   - `Data/PhotoStore.cs` – zdjęcia obiektów z katalogu dokumentów NetStork
   - `Data/SpliceRepo.cs` – spawy w mufie (Connection.spec, splittery, kolory włókien)
 - `deploy/` – plik usługi systemd, konfiguracja nginx, zapytanie o strukturę bazy

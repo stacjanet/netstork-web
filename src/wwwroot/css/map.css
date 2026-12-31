@@ -31,6 +31,19 @@ body.mapmode main { padding:0; }
 #layersBox { margin-top:12px; } #layersBox summary { font-weight:600; cursor:pointer; }
 #layers label { display:flex; align-items:center; gap:6px; padding:2px 0; }
 .sw { width:14px; height:14px; border-radius:3px; display:inline-block; flex:none; }
+/* ONT z GPON Monitor */
+.ont-legend { display:flex; flex-wrap:wrap; gap:2px 10px; margin:0 0 6px 22px; font-size:12px; color:var(--muted); }
+.ont-legend[hidden] { display:none; }
+.ont-legend span { display:flex; align-items:center; gap:4px; } .ont-legend i { width:9px; height:9px; border-radius:50%; }
+.ont-note { flex-basis:100%; color:#9a3412; } .ont-note:empty { display:none; }
+.ont-icon svg { display:block; filter:drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+.ont-popup h3 { margin:0 24px 8px 0; font-size:15px; }
+.ont-popup .ont-scroll { overflow-x:auto; }
+.ont-popup table { border-collapse:collapse; font-size:13px; }
+.ont-popup th { text-align:left; font-weight:600; white-space:nowrap; background:#f4f5f7; }
+.ont-popup th, .ont-popup td { padding:6px 8px; border:1px solid var(--line); vertical-align:top; }
+.ont-popup small { display:block; color:var(--muted); } .ont-popup .num { white-space:nowrap; }
+.ont-popup button { margin-top:8px; padding:5px 12px; }
 #card { margin-top:10px; border:1px solid var(--line); border-radius:8px; padding:10px; }
 #card h2 { font-size:16px; margin:0 0 2px; } #card .kind { color:var(--muted); font-size:12px; }
 #card table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }
@@ -95,6 +108,10 @@ header nav { display:flex; gap:16px; align-items:center; } header nav a:not(.bra
   #layers .extra { order:1; } /* najpierw warstwy, które są włączone od początku */
   #layers label { flex:none; min-height:40px; gap:10px; font-size:15px; }
   #layers input { width:20px; height:20px; }
+  .ont-legend { flex:none; font-size:13px; }
+  .ont-popup button { min-height:44px; }
+  .ont-popup .leaflet-popup-content { margin:12px; }
+  .ont-popup th, .ont-popup td { padding:5px; white-space:normal; }
   #status:not(:empty) { left:50%; bottom:24px; transform:translateX(-50%); width:max-content; max-width:90%; margin:0; padding:6px 12px; }
   #map .leaflet-control-zoom { display:none; } /* są dwa palce */
   #map .leaflet-top { top:50px; }
