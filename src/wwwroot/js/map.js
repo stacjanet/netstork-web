@@ -205,8 +205,12 @@
     onts.busy = false;
   }
 
-  const house = color => L.divIcon({ className: 'ont-icon', iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -12],
-    html: `<svg viewBox="0 0 28 28" width="28" height="28"><path d="M14 3 2.5 13.5H6V25h16V13.5h3.5z" fill="${color}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M11.5 25v-7h5v7" fill="#fff"/></svg>` });
+  // Domek nie zasłania budynku i rośnie z mapą. Pole dotyku jest większe od rysunku, żeby dało się trafić palcem.
+  const house = color => {
+    const size = { 16: 13, 17: 16, 18: 20 }[map.getZoom()] || 26, box = Math.max(size, touch ? 36 : 22);
+    return L.divIcon({ className: 'ont-icon', iconSize: [box, box],
+      html: `<svg viewBox="0 0 28 28" width="${size}" height="${size}"><path d="M14 3 2.5 13.5H6V25h16V13.5h3.5z" fill="${color}" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><path d="M11.5 25v-7h5v7" fill="#fff"/></svg>` });
+  };
 
   // Z daleka kropki, z bliska domki. Domki są cięższe dla przeglądarki, więc tylko te, które widać.
   function drawOnts() {

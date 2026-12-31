@@ -36,6 +36,7 @@ body.mapmode main { padding:0; }
 .ont-legend[hidden] { display:none; }
 .ont-legend span { display:flex; align-items:center; gap:4px; } .ont-legend i { width:9px; height:9px; border-radius:50%; }
 .ont-note { flex-basis:100%; color:#9a3412; } .ont-note:empty { display:none; }
+.ont-icon { display:flex; align-items:center; justify-content:center; }
 .ont-icon svg { display:block; filter:drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
 .ont-popup h3 { margin:0 24px 8px 0; font-size:15px; }
 .ont-popup .ont-scroll { overflow-x:auto; }
