@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Data.SqlClient;
 using NetstorkWeb.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -82,6 +83,33 @@ api.MapGet("/features", async (MapRepo m, string layer, double w, double s, doub
 });
 api.MapGet("/object", async (MapRepo m, string t, int id) =>
     await m.GetObjectAsync(t, id) is { } o ? Results.Ok(o) : Results.NotFound());
+// PUT z JSON: takiego żądania obca strona nie wyśle w imieniu zalogowanej osoby.
+api.MapPut("/building-label", async (HttpContext http, MapRepo m, ILogger<Program> log, int id, LabelChange c) =>
+{
+    var label = string.Concat((c.Label ?? "").Select(ch => char.IsControl(ch) ? ' ' : ch)).Trim();
+    var previous = c.Previous ?? "";
+    if (await m.BuildingLabelMaxAsync() is { } max && label.Length > max)
+        return Results.Problem($"Oznaczenie jest za długie. Mieści się {max} znaków, a wpisano {label.Length}.", statusCode: 400);
+    SaveResult result;
+    try { result = await m.SaveBuildingLabelAsync(id, previous, label); }
+    catch (SqlException ex) when (ex.Number is 229 or 230)
+    {
+        return Results.Problem("Konto bazy danych, którego używa ta strona, nie ma prawa zapisu oznaczeń budynków. Opis w README, punkt 2.", statusCode: 403);
+    }
+    catch (SqlException ex) when (ex.Number == 1222)
+    {
+        return Results.Problem("Ten budynek jest teraz zajęty przez inny program. Spróbuj za chwilę.", statusCode: 409);
+    }
+    if (result == SaveResult.Saved)
+        log.LogInformation("Zmiana oznaczenia budynku {Id} przez {User}: \"{Old}\" -> \"{New}\"", id, http.User.Identity?.Name, previous, label);
+    return result switch
+    {
+        SaveResult.Saved => Results.Ok(new { label }),
+        SaveResult.NotFound => Results.Problem("Tego budynku nie ma już w bazie.", statusCode: 404),
+        SaveResult.Conflict => Results.Problem("Ktoś w międzyczasie zmienił to oznaczenie. Otwórz kartę budynku ponownie.", statusCode: 409),
+        _ => Results.Problem("W bazie jest kilka budynków o tym numerze, więc nic nie zapisano.", statusCode: 409),
+    };
+});
 api.MapGet("/geometry", async (MapRepo m, string t, int id) =>
     Results.Text((await m.GetGeometryAsync(t, id)).ToJsonString(), "application/json"));
 api.MapGet("/splice", async (SpliceRepo sr, int id) =>
@@ -128,3 +156,5 @@ api.MapGet("/onts", async (MapRepo m, GponClient gpon) =>
 api.MapGet("/ont", async (GponClient gpon, string sn) =>
     await gpon.GetDetailsAsync(sn) is { } d ? Results.Ok(d) : Results.NotFound());
 app.Run();
+
+record LabelChange(string? Previous, string? Label);

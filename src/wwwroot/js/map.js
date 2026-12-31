@@ -16,8 +16,8 @@
   const $ = s => document.querySelector(s);
   const esc = s => (s ?? '').toString().replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const status = t => $('#status').textContent = t || '';
-  const api = async url => {
-    const r = await fetch(url, { headers: { Accept: 'application/json' } });
+  const api = async (url, options) => {
+    const r = await fetch(url, { headers: { Accept: 'application/json', ...(options && { 'Content-Type': 'application/json' }) }, ...options });
     if (r.status === 401) { location.href = '/Login?ReturnUrl=/'; throw new Error('login'); }
     if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); }
     return r.json();
@@ -218,8 +218,10 @@
   }
 
   async function loadOnts() {
-    if (!onts.on || onts.busy) return;
+    if (!onts.on) return;
+    if (onts.busy) { onts.again = true; return; }
     onts.busy = true;
+    onts.again = false;
     try {
       onts.data = await api('/api/onts');
       onts.note.textContent = onts.data.errors.length ? onts.data.errors.join('. ') + '.'
@@ -227,6 +229,7 @@
       drawOnts();
     } catch (e) { onts.note.textContent = 'Błąd odczytu ONT: ' + e.message; }
     onts.busy = false;
+    if (onts.again) loadOnts();
   }
 
   // Domek nie zasłania budynku i rośnie z mapą. Pole dotyku jest większe od rysunku, żeby dało się trafić palcem.
@@ -321,6 +324,7 @@
       const o = await api(`/api/object?t=${encodeURIComponent(t)}&id=${id}`);
       let h = `<button class="grip" aria-label="Zmień wysokość karty"></button><div class="kind">${esc(o.title)}</div><h2>${esc(o.label)}</h2>
         <div class="actions"><button id="showBtn">Pokaż na mapie</button>${t === 'FiberSplice' ? '<button id="spliceBtn">Schemat spawów</button>' : ''}<button id="closeBtn">Zamknij</button></div><table>`;
+      if (o.edit) h += '<tr><td>Oznaczenie</td><td id="label"></td></tr>';
       for (const f of o.fields)
         h += `<tr><td>${esc(f.name)}</td><td>${f.link ? objLink(f.link.table, f.link.id, f.value) : esc(f.value)}</td></tr>`;
       h += '</table><div id="photos"></div>';
@@ -337,6 +341,7 @@
       }
       card.innerHTML = h;
       showPhotos($('#photos'), t, id);
+      if (o.edit) showLabel($('#label'), t, id, o.edit);
       card.querySelector('.grip').onclick = () => card.classList.toggle('tall');
       $('#showBtn').onclick = () => { card.classList.remove('tall'); showGeometry(t, id, true); };
       if ($('#spliceMini')) SpliceView.embed($('#spliceMini'), id, (tt, ii) => openCard(tt, ii, true));
@@ -347,6 +352,45 @@
     } catch (e) { card.innerHTML = '<div class="err">' + esc(e.message) + '</div>'; }
   }
   const objLink = (t, id, label) => `<a class="obj" data-t="${esc(t)}" data-id="${id}" title="${esc(t)} #${id}">${esc(label || ('#' + id))}</a>`;
+
+  // --- zmiana oznaczenia budynku ---
+  function showLabel(box, t, id, edit) {
+    box.innerHTML = `<div class="label-row"><span>${edit.value ? esc(edit.value) : '<span class="muted">brak</span>'}</span><button type="button">Zmień</button></div><div class="muted" role="status"></div>`;
+    box.querySelector('button').onclick = () => {
+      box.innerHTML = `<form class="label-form"><input aria-label="Oznaczenie" value="${esc(edit.value)}" ${edit.maxLength ? `maxlength="${edit.maxLength}"` : ''}
+          autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"/>
+        <div><button>Zapisz</button><button type="button">Anuluj</button></div><div class="err" role="alert"></div></form>`;
+      const form = box.firstElementChild, input = form.querySelector('input'), err = form.querySelector('.err');
+      const [save, cancel] = form.querySelectorAll('button');
+      const close = () => showLabel(box, t, id, edit);
+      cancel.onclick = close;
+      input.onkeydown = e => { if (e.key === 'Escape') close(); };
+      form.onsubmit = async e => {
+        e.preventDefault();
+        if (input.value.trim() === edit.value) return close();
+        input.disabled = save.disabled = cancel.disabled = true;
+        save.textContent = 'Zapisywanie…';
+        err.textContent = '';
+        try {
+          await api('/api/building-label?id=' + id, { method: 'PUT', body: JSON.stringify({ previous: edit.value, label: input.value }) });
+        } catch (ex) {
+          err.textContent = ex instanceof TypeError ? 'Brak połączenia z serwerem. Otwórz kartę ponownie i sprawdź, czy zmiana się zapisała.' : ex.message;
+          input.disabled = save.disabled = cancel.disabled = false;
+          save.textContent = 'Zapisz';
+          return;
+        }
+        // Podpisy na mapie i domki ONT biorą się z oznaczenia, więc trzeba je wczytać od nowa.
+        for (const l of layers) if (l.table === t) loaded[l.key] = null;
+        reload();
+        if (onts.note) loadOnts();
+        if (!form.isConnected) return; // w międzyczasie otwarto inny obiekt
+        await openCard(t, id, false);
+        const msg = $('#label [role=status]');
+        if (msg) msg.textContent = 'Zapisano.';
+      };
+      input.focus();
+    };
+  }
 
   // --- zdjęcia ---
   async function showPhotos(box, t, id, message = '') {

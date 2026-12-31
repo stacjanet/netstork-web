@@ -1,9 +1,9 @@
 # Netstork – podgląd sieci przez WWW
 
-Nieoficjalna przeglądarka WWW (tylko do odczytu) dla bazy danych programu Globema NetStork
+Nieoficjalna przeglądarka WWW dla bazy danych programu Globema NetStork
 (MS SQL Server). Projekt nie jest związany z firmą Globema; NetStork jest jej znakiem towarowym.
 
-Aplikacja ASP.NET Core 8, baza tylko do odczytu, dostęp po zalogowaniu (login/hasło z konfiguracji).
+Aplikacja ASP.NET Core 8. Z bazy tylko czyta, z jednym wyjątkiem: można zmienić „Oznaczenie” budynku. Dostęp po zalogowaniu (login/hasło z konfiguracji).
 
 - **Mapa** (strona główna): kable, trasy podziemne i napowietrzne, studnie, mufy, szafy, słupy, budynki
   i inne obiekty z położeniem. Słupy i studnie bez muf są domyślnie ukryte, włączają je warstwy „Słupy bez muf” i „Studnie bez muf”.
@@ -17,6 +17,9 @@ Aplikacja ASP.NET Core 8, baza tylko do odczytu, dostęp po zalogowaniu (login/h
   Jest też lista tekstowa i drukowanie. Włókna numerowane od 1.
 - **Telefon**: „Gdzie jestem” na mapie.
 - **Zdjęcia**: oglądanie i dodawanie zdjęć obiektu, na telefonie także prosto z aparatu.
+- **Oznaczenie budynku**: przycisk „Zmień” na karcie budynku zapisuje pole „Oznaczenie” w bazie NetStork. Może to zrobić każdy zalogowany.
+  Zapis nie dojdzie do skutku, jeśli ktoś w międzyczasie zmienił tę wartość. Kto, kiedy i co zmienił, z poprzednią wartością:
+  `journalctl -u netstork-web | grep "Zmiana oznaczenia"`. Historia zmian w programie NetStork nie obejmuje tych wpisów.
 - **Tabele**: surowy podgląd każdej tabeli bazy (stronicowanie, sortowanie, szukanie).
 
 Paczka jest „self-contained”: na Debianie nie trzeba instalować .NET.
@@ -30,7 +33,7 @@ Paczka jest „self-contained”: na Debianie nie trzeba instalować .NET.
 
 Jeśli baza stoi na innym serwerze, wpisz jego adres w connection stringu.
 
-## 2. Użytkownik bazy tylko do odczytu (zalecane)
+## 2. Użytkownik bazy z ograniczonymi prawami (zalecane)
 
 MS SQL:
 
@@ -38,6 +41,7 @@ MS SQL:
     USE NetStork;
     CREATE USER netstork_ro FOR LOGIN netstork_ro;
     ALTER ROLE db_datareader ADD MEMBER netstork_ro;
+    GRANT UPDATE ON dbo.Building([label]) TO netstork_ro;   -- zmiana oznaczeń budynków; pomiń, jeśli ma być sam podgląd
 
 PostgreSQL:
 

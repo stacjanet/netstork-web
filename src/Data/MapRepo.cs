@@ -17,7 +17,13 @@ public record Field(string Name, string Value, ObjRef? Link);
 public record RelatedGroup(string Table, string Via, int Count, List<RelatedRow> Rows);
 public record RelatedRow(ObjRef Self, List<ObjRef> Others, string Extra);
 public record OntBuilding(int Id, string Address, double Lat, double Lng, List<string> Serials);
-public record ObjectCard(string Table, string Title, int Id, string Label, List<Field> Fields, List<RelatedGroup> Related, bool HasGeometry);
+public record ObjectCard(string Table, string Title, int Id, string Label, List<Field> Fields, List<RelatedGroup> Related, bool HasGeometry)
+{
+    /// <summary>Oznaczenie, które można zmienić na karcie. Null = tego obiektu nie edytujemy.</summary>
+    public EditableLabel? Edit { get; init; }
+}
+public record EditableLabel(string Value, int? MaxLength);
+public enum SaveResult { Saved, NotFound, Conflict, NotUnique }
 
 /// <summary>
 /// Odczyt danych mapy z bazy NetStork (MS SQL, kolumny geography).
@@ -172,6 +178,44 @@ public class MapRepo
         await using var cmd = new SqlCommand($"SELECT 1 FROM {Q(table)} WHERE id = @id", con);
         cmd.Parameters.AddWithValue("@id", id);
         return await cmd.ExecuteScalarAsync() != null;
+    }
+
+    private bool HasBuildingLabel => _cols!.TryGetValue("Building", out var c) && c.Any(x => x.Name == "label");
+
+    /// <summary>Ile znaków mieści pole „Oznaczenie” budynku; null = bez ograniczenia.</summary>
+    public async Task<int?> BuildingLabelMaxAsync()
+    {
+        await using var con = await OpenAsync();
+        await using var cmd = new SqlCommand(@"SELECT CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = 'Building' AND COLUMN_NAME = 'label'", con);
+        return await cmd.ExecuteScalarAsync() is int n and > 0 ? n : null;
+    }
+
+    /// <summary>
+    /// Zmienia „Oznaczenie” budynku. To jedyny zapis do bazy NetStork w całej aplikacji.
+    /// Zapisuje tylko wtedy, gdy w bazie wciąż jest wartość, którą widział użytkownik (<paramref name="previous"/>),
+    /// i tylko gdy zmiana dotyczy dokładnie jednego wiersza.
+    /// </summary>
+    public async Task<SaveResult> SaveBuildingLabelAsync(int id, string previous, string label)
+    {
+        await using var con = await OpenAsync();
+        await using var cmd = new SqlCommand(@"SET NOCOUNT ON; SET XACT_ABORT ON; SET LOCK_TIMEOUT 5000;
+            DECLARE @n int;
+            BEGIN TRAN;
+            UPDATE dbo.Building SET [label] = NULLIF(@new, N'')
+                WHERE id = @id AND ISNULL([label], N'') COLLATE Latin1_General_BIN2 = @old COLLATE Latin1_General_BIN2;
+            SET @n = @@ROWCOUNT;
+            IF @n = 1 COMMIT ELSE ROLLBACK;
+            SELECT @n;", con);
+        cmd.Parameters.AddWithValue("@id", id);
+        cmd.Parameters.AddWithValue("@old", previous);
+        cmd.Parameters.AddWithValue("@new", label);
+        return (int)(await cmd.ExecuteScalarAsync())! switch
+        {
+            1 => SaveResult.Saved,
+            0 => await ExistsAsync("Building", id) ? SaveResult.Conflict : SaveResult.NotFound,
+            _ => SaveResult.NotUnique,
+        };
     }
 
     // Wyrażenie SQL z czytelną nazwą obiektu.
@@ -364,6 +408,8 @@ public class MapRepo
         var lenExpr = geo != null ? $", {Q(geo)}.STLength() AS __len" : "";
         await using var con = await OpenAsync();
         var fields = new List<Field>();
+        var editable = table.Equals("Building", StringComparison.OrdinalIgnoreCase) && HasBuildingLabel;
+        var editValue = "";
         await using (var cmd = new SqlCommand($"SELECT {string.Join(",", plain.Select(c => Q(c.Name)))}{lenExpr} FROM {Q(table)} WHERE id = @id", con))
         {
             cmd.Parameters.AddWithValue("@id", id);
@@ -375,6 +421,7 @@ public class MapRepo
             }
             foreach (var (name, v) in raw)
             {
+                if (editable && name == "label") { editValue = v as string ?? ""; continue; }
                 if (name is "id" or "fid" or "task_id" or "timestamp" || name.EndsWith("_attrs") || v == null) continue;
                 if (name == "__len")
                 {
@@ -436,7 +483,8 @@ public class MapRepo
             related.Add(new RelatedGroup(RelatedTitle(rt, col), col, count, rows));
         }
         var label = await LabelOfAsync(con, table, id, cache);
-        return new ObjectCard(table, TitleOf(table), id, label, fields, related.OrderBy(g => g.Table.StartsWith("Kable") || g.Table.StartsWith("Trasy") ? 0 : 1).ThenBy(g => g.Table).ToList(), geo != null);
+        return new ObjectCard(table, TitleOf(table), id, label, fields, related.OrderBy(g => g.Table.StartsWith("Kable") || g.Table.StartsWith("Trasy") ? 0 : 1).ThenBy(g => g.Table).ToList(), geo != null)
+        { Edit = editable ? new EditableLabel(editValue, await BuildingLabelMaxAsync()) : null };
     }
 
     private static readonly HashSet<string> IgnoredRelated = new(StringComparer.OrdinalIgnoreCase)
