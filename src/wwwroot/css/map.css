@@ -30,7 +30,22 @@ body.mapmode main { padding:0; }
 .photo-map { flex:1; background:#111; }
 #layersBox { margin-top:12px; } #layersBox summary { font-weight:600; cursor:pointer; }
 #layers label { display:flex; align-items:center; gap:6px; padding:2px 0; }
+#layers .scale { padding-left:25px; font-size:13px; }
 .sw { width:14px; height:14px; border-radius:3px; display:inline-block; flex:none; }
+/* ONT z GPON Monitor */
+.ont-legend { display:flex; flex-wrap:wrap; gap:2px 10px; margin:0 0 6px 22px; font-size:12px; color:var(--muted); }
+.ont-legend[hidden] { display:none; }
+.ont-legend span { display:flex; align-items:center; gap:4px; } .ont-legend i { width:9px; height:9px; border-radius:50%; }
+.ont-note { flex-basis:100%; color:#9a3412; } .ont-note:empty { display:none; }
+.ont-icon { display:flex; align-items:center; justify-content:center; }
+.ont-icon svg { display:block; filter:drop-shadow(0 1px 1px rgba(0,0,0,.45)); }
+.ont-popup h3 { margin:0 24px 8px 0; font-size:15px; }
+.ont-popup .ont-scroll { overflow-x:auto; }
+.ont-popup table { border-collapse:collapse; font-size:13px; }
+.ont-popup th { text-align:left; font-weight:600; white-space:nowrap; background:#f4f5f7; }
+.ont-popup th, .ont-popup td { padding:6px 8px; border:1px solid var(--line); vertical-align:top; }
+.ont-popup small { display:block; color:var(--muted); } .ont-popup .num { white-space:nowrap; }
+.ont-popup button { margin-top:8px; padding:5px 12px; }
 #card { margin-top:10px; border:1px solid var(--line); border-radius:8px; padding:10px; }
 #card h2 { font-size:16px; margin:0 0 2px; } #card .kind { color:var(--muted); font-size:12px; }
 #card table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }
@@ -40,6 +55,10 @@ body.mapmode main { padding:0; }
 #card .rel div { padding:2px 0; font-size:13px; }
 #card .actions { display:flex; gap:8px; margin-top:6px; }
 #card .actions button { padding:4px 10px; font-size:13px; }
+.label-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; } .label-row > span { word-break:break-word; min-width:0; }
+.label-row button, .label-form button { padding:4px 10px; font-size:13px; }
+.label-form input { width:100%; min-width:0 !important; box-sizing:border-box; }
+.label-form > div { display:flex; gap:8px; margin-top:6px; } .label-form .err:empty { display:none; }
 a.obj { cursor:pointer; }
 #status { margin-top:10px; font-size:12px; }
 .leaflet-tooltip.lbl { background:transparent; border:0; box-shadow:none; font-weight:600; color:#111; text-shadow:0 0 3px #fff, 0 0 3px #fff; padding:0; }
@@ -95,6 +114,11 @@ header nav { display:flex; gap:16px; align-items:center; } header nav a:not(.bra
   #layers .extra { order:1; } /* najpierw warstwy, które są włączone od początku */
   #layers label { flex:none; min-height:40px; gap:10px; font-size:15px; }
   #layers input { width:20px; height:20px; }
+  #layers .scale { padding-left:30px; } #layers select { min-height:36px; font-size:16px; }
+  .ont-legend { flex:none; font-size:13px; }
+  .ont-popup button { min-height:44px; }
+  .ont-popup .leaflet-popup-content { margin:12px; }
+  .ont-popup th, .ont-popup td { padding:5px; white-space:normal; }
   #status:not(:empty) { left:50%; bottom:24px; transform:translateX(-50%); width:max-content; max-width:90%; margin:0; padding:6px 12px; }
   #map .leaflet-control-zoom { display:none; } /* są dwa palce */
   #map .leaflet-top { top:50px; }
@@ -110,6 +134,8 @@ header nav { display:flex; gap:16px; align-items:center; } header nav a:not(.bra
   #card table, #card .rel div { font-size:15px; }
   #card td { padding:7px 4px; }
   #card .rel div { padding:7px 0; }
+  .label-row button, .label-form button { min-height:44px; padding:0 14px; font-size:15px; }
+  .label-form input { height:44px; font-size:16px; }
   #card .actions { flex-wrap:wrap; }
   #card .actions button { min-height:44px; padding:0 14px; font-size:15px; }
   #card #closeBtn { position:absolute; top:28px; right:14px; }

@@ -1,12 +1,13 @@
 # Netstork – podgląd sieci przez WWW
 
-Nieoficjalna przeglądarka WWW (tylko do odczytu) dla bazy danych programu Globema NetStork
+Nieoficjalna przeglądarka WWW dla bazy danych programu Globema NetStork
 (MS SQL Server). Projekt nie jest związany z firmą Globema; NetStork jest jej znakiem towarowym.
 
-Aplikacja ASP.NET Core 8, baza tylko do odczytu, dostęp po zalogowaniu (login/hasło z konfiguracji).
+Aplikacja ASP.NET Core 8. Z bazy tylko czyta, z jednym wyjątkiem: można zmienić „Oznaczenie” budynku. Dostęp po zalogowaniu (login/hasło z konfiguracji).
 
 - **Mapa** (strona główna): kable, trasy podziemne i napowietrzne, studnie, mufy, szafy, słupy, budynki
-  i inne obiekty z położeniem. Warstwy wykrywane są automatycznie z kolumn `geography` bazy NetStork.
+  i inne obiekty z położeniem. Słupy i studnie bez muf są domyślnie ukryte, włączają je warstwy „Słupy bez muf” i „Studnie bez muf”.
+  Budynki pojawiają się dopiero po przybliżeniu mapy, skalę wybiera się na liście warstw. Warstwy wykrywane są automatycznie z kolumn `geography` bazy NetStork.
   Kliknięcie obiektu otwiera jego kartę (typ, właściciel, początek/koniec, długości, daty, uwagi),
   z listą powiązań, np. kable w trasie albo trasy, którymi biegnie kabel. Kliknięcie powiązania przechodzi
   do tamtego obiektu i podświetla go na mapie. Wyszukiwarka szuka po etykietach.
@@ -16,6 +17,9 @@ Aplikacja ASP.NET Core 8, baza tylko do odczytu, dostęp po zalogowaniu (login/h
   Jest też lista tekstowa i drukowanie. Włókna numerowane od 1.
 - **Telefon**: „Gdzie jestem” na mapie.
 - **Zdjęcia**: oglądanie i dodawanie zdjęć obiektu, na telefonie także prosto z aparatu.
+- **Oznaczenie budynku**: przycisk „Zmień” na karcie budynku zapisuje pole „Oznaczenie” w bazie NetStork. Może to zrobić każdy zalogowany.
+  Zapis nie dojdzie do skutku, jeśli ktoś w międzyczasie zmienił tę wartość. Kto, kiedy i co zmienił, z poprzednią wartością:
+  `journalctl -u netstork-web | grep "Zmiana oznaczenia"`. Historia zmian w programie NetStork nie obejmuje tych wpisów.
 - **Tabele**: surowy podgląd każdej tabeli bazy (stronicowanie, sortowanie, szukanie).
 
 Paczka jest „self-contained”: na Debianie nie trzeba instalować .NET.
@@ -29,7 +33,7 @@ Paczka jest „self-contained”: na Debianie nie trzeba instalować .NET.
 
 Jeśli baza stoi na innym serwerze, wpisz jego adres w connection stringu.
 
-## 2. Użytkownik bazy tylko do odczytu (zalecane)
+## 2. Użytkownik bazy z ograniczonymi prawami (zalecane)
 
 MS SQL:
 
@@ -37,6 +41,7 @@ MS SQL:
     USE NetStork;
     CREATE USER netstork_ro FOR LOGIN netstork_ro;
     ALTER ROLE db_datareader ADD MEMBER netstork_ro;
+    GRANT UPDATE ON dbo.Building([label]) TO netstork_ro;   -- zmiana oznaczeń budynków; pomiń, jeśli ma być sam podgląd
 
 PostgreSQL:
 
@@ -117,6 +122,23 @@ Katalog z NAS-a podłącza skrypt (obok niego muszą leżeć `NetstorkWeb.dll` i
 
 Najlepiej założyć na NAS-ie osobne konto z dostępem tylko do tego katalogu.
 
+## 7. ONT z GPON Monitor (opcjonalnie)
+
+Warstwa „ONT” pokazuje przy budynkach stan ONT z aplikacji
+[GPON Monitor](https://github.com/stacjanet/gpon-monitor): online, zły sygnał, brak zasilania, offline.
+Kliknięcie ikony otwiera tabelkę z portem, opisem, modelem, mocą na ONT i na OLT oraz stanem i od kiedy trwa.
+
+W NetStork wpisz numer seryjny ONT w polu **Oznaczenie** budynku. Działa zapis `485754431A2B3C4D` i `HWTC1A2B3C4D`.
+Kilka ONT w jednym budynku oddziel przecinkiem albo spacją. Budynek musi mieć położenie (punkt albo obszar).
+
+W `/etc/netstork-web/appsettings.json` dopisz (potem `systemctl restart netstork-web`):
+
+    "Gpon": { "Url": "http://10.0.0.20:5000" }
+
+Ustawienia dodatkowe: `User` i `Password` (gdy GPON Monitor stoi za `auth_basic`), `AllowInvalidCertificate: true`
+(certyfikat self-signed), `RefreshSeconds` (domyślnie 60), `LinkUrl` (adres GPON Monitor dla przeglądarki, gdy jest
+inny niż `Url`). Pusty `Url` = bez warstwy ONT. Dane są tylko czytane, i to tylko wtedy, gdy ktoś ma otwartą mapę z tą warstwą.
+
 ## Pierwsze uruchomienie mapy
 
 Mapa otwiera się na obszarze, na którym leżą studnie i mufy. Potem zapamiętuje ostatni widok.
@@ -144,6 +166,7 @@ wyłącznie na serwerze w `/etc/netstork-web/appsettings.json` – nigdy w repoz
 Struktura:
 - `src/` – aplikacja (Razor Pages + API mapy, Leaflet w `wwwroot/lib`)
   - `Data/MapRepo.cs` – warstwy, karty obiektów, wyszukiwarka
+  - `Data/Gpon.cs` – odczyt ONT z GPON Monitor
   - `Data/PhotoStore.cs` – zdjęcia obiektów z katalogu dokumentów NetStork
   - `Data/SpliceRepo.cs` – spawy w mufie (Connection.spec, splittery, kolory włókien)
 - `deploy/` – plik usługi systemd, konfiguracja nginx, zapytanie o strukturę bazy
