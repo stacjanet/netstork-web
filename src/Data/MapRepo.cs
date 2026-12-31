@@ -131,7 +131,8 @@ public class MapRepo
                         known && k.Visible && (c.Name is "line" or "area" || (c.Name == "location" && !hasArea)),
                         c.Name == "area" && table == "Project" ? 0 : 14));
                 }
-            SplitPoles(layers, cols);
+            SplitBySplice(layers, cols, "Pole", "pole_id", "Słupy");
+            SplitBySplice(layers, cols, "UUB", "uub_id", "Studnie");
             _layers = layers.OrderBy(l => Known.TryGetValue(l.Table, out var k) ? k.Order : 100).ThenByDescending(l => l.Visible).ThenBy(l => l.Title).ToList();
             _cols = cols;
         }
@@ -139,20 +140,20 @@ public class MapRepo
     }
 
     /// <summary>
-    /// Słupy jako dwie warstwy: z mufami (widoczna) i bez muf (domyślnie ukryta).
-    /// Mufa należy do słupa, gdy jest do niego przypisana wprost albo leży w szafie na tym słupie.
+    /// Słupy i studnie jako dwie warstwy: z mufami (widoczna) i bez muf (domyślnie ukryta).
+    /// Mufa należy do obiektu, gdy jest do niego przypisana wprost albo leży w przypisanej do niego szafie.
     /// </summary>
-    private static void SplitPoles(List<Layer> layers, Dictionary<string, List<ColMeta>> cols)
+    private static void SplitBySplice(List<Layer> layers, Dictionary<string, List<ColMeta>> cols, string table, string refCol, string title)
     {
         bool Has(string t, string c) => cols.TryGetValue(t, out var l) && l.Any(x => x.Name.Equals(c, StringComparison.OrdinalIgnoreCase));
-        var i = layers.FindIndex(l => l.Table.Equals("Pole", StringComparison.OrdinalIgnoreCase) && l.Column == "location");
-        if (i < 0 || !Has("FiberSplice", "pole_id")) return;
-        var withSplice = "id IN (SELECT pole_id FROM FiberSplice WHERE pole_id IS NOT NULL)";
-        if (Has("FiberSplice", "cabinet_id") && Has("Cabinet", "pole_id"))
-            withSplice += " OR id IN (SELECT c.pole_id FROM Cabinet c JOIN FiberSplice f ON f.cabinet_id = c.id WHERE c.pole_id IS NOT NULL)";
+        var i = layers.FindIndex(l => l.Table.Equals(table, StringComparison.OrdinalIgnoreCase) && l.Column == "location");
+        if (i < 0 || !Has("FiberSplice", refCol)) return;
+        var withSplice = $"id IN (SELECT {refCol} FROM FiberSplice WHERE {refCol} IS NOT NULL)";
+        if (Has("FiberSplice", "cabinet_id") && Has("Cabinet", refCol))
+            withSplice += $" OR id IN (SELECT c.{refCol} FROM Cabinet c JOIN FiberSplice f ON f.cabinet_id = c.id WHERE c.{refCol} IS NOT NULL)";
         var all = layers[i];
-        layers[i] = all with { Title = "Słupy z mufami", Filter = $"({withSplice})" };
-        layers.Insert(i + 1, all with { Key = all.Key + ".bez-muf", Title = "Słupy bez muf", Visible = false, Filter = $"NOT ({withSplice})" });
+        layers[i] = all with { Title = title + " z mufami", Filter = $"({withSplice})" };
+        layers.Insert(i + 1, all with { Key = all.Key + ".bez-muf", Title = title + " bez muf", Visible = false, Filter = $"NOT ({withSplice})" });
     }
 
     public async Task<List<Layer>> GetLayersAsync() { await EnsureSchemaAsync(); return _layers!; }
