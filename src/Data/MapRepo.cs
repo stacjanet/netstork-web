@@ -1,16 +1,22 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Microsoft.Data.SqlClient;
 
 namespace NetstorkWeb.Data;
 
-public record Layer(string Key, string Table, string Column, string Title, string Color, bool Visible, int MinZoom);
+public record Layer(string Key, string Table, string Column, string Title, string Color, bool Visible, int MinZoom)
+{
+    /// <summary>Dodatkowy warunek SQL, gdy warstwa pokazuje tylko część tabeli.</summary>
+    [JsonIgnore] public string? Filter { get; init; }
+}
 public record ColMeta(string Table, string Name, string Type);
 public record ObjRef(string Table, int Id, string Label);
 public record Field(string Name, string Value, ObjRef? Link);
 public record RelatedGroup(string Table, string Via, int Count, List<RelatedRow> Rows);
 public record RelatedRow(ObjRef Self, List<ObjRef> Others, string Extra);
+public record OntBuilding(int Id, string Address, double Lat, double Lng, List<string> Serials);
 public record ObjectCard(string Table, string Title, int Id, string Label, List<Field> Fields, List<RelatedGroup> Related, bool HasGeometry);
 
 /// <summary>
@@ -119,16 +125,36 @@ public class MapRepo
                     var title = known ? k.Title : table;
                     if (c.Name == "area") title += " – obrys";
                     else if (c.Name != "location" && c.Name != "line") title += $" ({c.Name})";
+                    // Budynek może mieć sam punkt bez obrysu, więc budynki mają włączone obie warstwy.
                     var hasArea = list.Any(x => x.Name == "area" && x.Type == "geography");
                     layers.Add(new Layer($"{table}.{c.Name}", table, c.Name, title,
                         known ? k.Color : Palette[pal++ % Palette.Length],
-                        known && k.Visible && (c.Name is "line" or "area" || (c.Name == "location" && !hasArea)),
+                        known && k.Visible && (c.Name is "line" or "area" || (c.Name == "location" && (!hasArea || table == "Building"))),
                         c.Name == "area" && table == "Project" ? 0 : 14));
                 }
-            _layers = layers.OrderBy(l => Known.TryGetValue(l.Table, out var k) ? k.Order : 100).ThenBy(l => l.Title).ToList();
+            SplitBySplice(layers, cols, "Pole", "pole_id", "Słupy");
+            SplitBySplice(layers, cols, "UUB", "uub_id", "Studnie");
+            _layers = layers.OrderBy(l => Known.TryGetValue(l.Table, out var k) ? k.Order : 100).ThenByDescending(l => l.Visible).ThenBy(l => l.Title).ToList();
             _cols = cols;
         }
         finally { _lock.Release(); }
+    }
+
+    /// <summary>
+    /// Słupy i studnie jako dwie warstwy: z mufami (widoczna) i bez muf (domyślnie ukryta).
+    /// Mufa należy do obiektu, gdy jest do niego przypisana wprost albo leży w przypisanej do niego szafie.
+    /// </summary>
+    private static void SplitBySplice(List<Layer> layers, Dictionary<string, List<ColMeta>> cols, string table, string refCol, string title)
+    {
+        bool Has(string t, string c) => cols.TryGetValue(t, out var l) && l.Any(x => x.Name.Equals(c, StringComparison.OrdinalIgnoreCase));
+        var i = layers.FindIndex(l => l.Table.Equals(table, StringComparison.OrdinalIgnoreCase) && l.Column == "location");
+        if (i < 0 || !Has("FiberSplice", refCol)) return;
+        var withSplice = $"id IN (SELECT {refCol} FROM FiberSplice WHERE {refCol} IS NOT NULL)";
+        if (Has("FiberSplice", "cabinet_id") && Has("Cabinet", refCol))
+            withSplice += $" OR id IN (SELECT c.{refCol} FROM Cabinet c JOIN FiberSplice f ON f.cabinet_id = c.id WHERE c.{refCol} IS NOT NULL)";
+        var all = layers[i];
+        layers[i] = all with { Title = title + " z mufami", Filter = $"({withSplice})" };
+        layers.Insert(i + 1, all with { Key = all.Key + ".bez-muf", Title = title + " bez muf", Visible = false, Filter = $"NOT ({withSplice})" });
     }
 
     public async Task<List<Layer>> GetLayersAsync() { await EnsureSchemaAsync(); return _layers!; }
@@ -194,7 +220,7 @@ public class MapRepo
         var srid = await SridAsync(layer);
         var sql = $@"SELECT TOP (@lim) id, {disp ?? "NULL"}, {g}.STAsText()
                      FROM {Q(layer.Table)}
-                     WHERE {g} IS NOT NULL AND {g}.STIntersects(geography::STGeomFromText(@bbox, {srid})) = 1";
+                     WHERE {g} IS NOT NULL AND {g}.STIntersects(geography::STGeomFromText(@bbox, {srid})) = 1{(layer.Filter != null ? " AND " + layer.Filter : "")}";
         await using var con = await OpenAsync();
         await using var cmd = new SqlCommand(sql, con) { CommandTimeout = 60 };
         cmd.Parameters.AddWithValue("@lim", limit);
@@ -450,6 +476,35 @@ public class MapRepo
                     ["lat"] = r.IsDBNull(2) ? null : r.GetDouble(2), ["lng"] = r.IsDBNull(3) ? null : r.GetDouble(3)
                 });
             if (res.Count > 100) break;
+        }
+        return res;
+    }
+
+    /// <summary>Budynki, które mają w polu „Oznaczenie” numer seryjny ONT.</summary>
+    public async Task<List<OntBuilding>> GetOntBuildingsAsync()
+    {
+        await EnsureSchemaAsync();
+        var res = new List<OntBuilding>();
+        if (!_cols!.TryGetValue("Building", out var cols)) return res;
+        bool Has(string c) => cols.Any(x => x.Name.Equals(c, StringComparison.OrdinalIgnoreCase));
+        var geo = new[] { "location", "area" }.Where(Has).Select(c => $"b.{Q(c)}").ToList();
+        if (geo.Count == 0 || !Has("label")) return res;
+        var center = (geo.Count > 1 ? $"COALESCE({string.Join(", ", geo)})" : geo[0]) + ".EnvelopeCenter()";
+        var address = Has("address_id") && _cols.ContainsKey("Address");
+        var number = Has("building_number") ? "b.[building_number]" : "NULL";
+        await using var con = await OpenAsync();
+        await using var cmd = new SqlCommand($@"SELECT b.id, b.[label], {(address ? "a.[street], a.[city]" : "NULL, NULL")}, {number}, p.c.Lat, p.c.Long
+            FROM Building b {(address ? "LEFT JOIN Address a ON a.id = b.address_id" : "")}
+            CROSS APPLY (SELECT {center} AS c) p
+            WHERE LEN(b.[label]) >= 12 AND p.c IS NOT NULL ORDER BY b.id", con);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            var serials = GponClient.ParseSerials(r.GetString(1)).ToList();
+            if (serials.Count == 0) continue;
+            string S(int i) => r.IsDBNull(i) ? "" : r.GetValue(i).ToString()!.Trim();
+            var place = string.Join(", ", new[] { $"{S(2)} {S(4)}".Trim(), S(3) }.Where(x => x.Length > 0));
+            res.Add(new OntBuilding(r.GetInt32(0), place, r.GetDouble(5), r.GetDouble(6), serials));
         }
         return res;
     }
